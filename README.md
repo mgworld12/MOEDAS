@@ -11,6 +11,7 @@ PWA estático (HTML/CSS/JS, módulos ES) para analisar tendências de pares de m
 - **Carteira:** operações reais e simuladas (separadas), preço médio com taxas, lucro realizado e não realizado, e **projeção de venda** (empate, resultado num preço alvo, preço para o lucro desejado e quantidade a vender).
 - **Figuras:** página com 24 figuras do Forex (esquema, contexto e direção); “Ver no gráfico” as mostra sobre o gráfico. **Colar dados** preenche carteira e análise a partir de texto copiado. O gráfico abre sempre limpo.
 - **Backup JSON** (exportar/importar com validação), **alertas de preço de venda** (conferidos a cada 5 min com o app aberto) e detecção automática de **triângulos** e **canais**.
+- **Radar de oportunidades** (triagem dos pares favoritos e da carteira, com justificativa, confluência diário × semanal e custos), **relatórios** em CSV (Excel pt-BR) e PDF (impressão), detecção de **cunhas**.
 - Tema escuro/claro/sistema, dados em IndexedDB, cache e aviso de dado desatualizado, instalável como PWA.
 
 ## Fontes
