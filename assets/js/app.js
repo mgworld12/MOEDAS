@@ -7,6 +7,8 @@ import {sma,ema,bollinger} from './indicators.js';
 import {detect} from './patterns.js';
 import {FIGURAS,svg,template} from './catalog.js';
 import {positions,sellProjection,parseOp} from './portfolio.js';
+import {radar} from './radar.js';
+import {csv} from './reports.js';
 import {makeBackup,parseBackup,clean,hits} from './backup.js';
 
 const $=(s,r=document)=>r.querySelector(s), last=a=>a[a.length-1];
@@ -21,11 +23,11 @@ const prof=()=>S.profiles[S.profile];
 
 function theme(){document.documentElement.dataset.theme=S.theme==='system'?(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'):S.theme}
 const err=(e,pair)=>`<p class="warn">Não foi possível obter ${pair}: ${e.message}. ARS não está nas fontes atuais; outros pares dependem da disponibilidade do Banco Central/BCE.</p>`;
-const srcNote=r=>`<p class="note">Fonte: ${r.source}. Último dado: ${last(r.points).t}. Consultado em ${when(r.fetchedAt)}.${r.stale?` <b class="warn">Dados desatualizados (fonte indisponível: ${r.error}).</b>`:''} Cotação de referência, não é preço executável.</p>`;
+const srcNote=r=>`<p class="note">Fonte: ${r.source}. Último dado: ${last(r.points).t}. Consultado em ${when(r.fetchedAt)}.${r.stale?` <b class="warn">Dados desatualizados (fonte indisponível: ${r.error}).</b>`:''} Cotação de referência, não é preço executável.${r.agg?' <b class="warn">Esta fonte entregou dados agregados (não diários) neste período; escolha 90 dias para indicadores diários.</b>':''}</p>`;
 
 function render(){
   document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===S.view));
-  const m=$('#main');({inicio:viewInicio,conversor:viewConv,analise:viewAnalise,figuras:viewFiguras,carteira:viewCarteira,custos:viewCustos})[S.view](m);
+  const m=$('#main');({inicio:viewInicio,conversor:viewConv,analise:viewAnalise,radar:viewRadar,relatorios:viewRelatorios,figuras:viewFiguras,carteira:viewCarteira,custos:viewCustos})[S.view](m);
 }
 const go=v=>{S.view=v;save();render()};
 
@@ -280,4 +282,57 @@ async function checkAlerts(){
     for(const a of hits(S.alerts,mo,px)){a.ativo=false;a.disparado=Date.now();a.preco=px;notify(`${a.moeda} chegou a ${nf(px,4)} (alvo ${nf(a.alvo,4)}, ${a.descr}).`)}
   }
   save();if(S.view==='carteira')refreshAlerts();
+}
+
+let lastRadar=[];
+const pf=()=>`<label>Perfil de custos<select id="p">${Object.entries(S.profiles).map(([k,p])=>`<option value="${k}"${k===S.profile?' selected':''}>${p.nome}</option>`).join('')}</select></label>`;
+async function viewRadar(m){
+  m.innerHTML=`<h2>Radar de oportunidades</h2><div class="row">${pf()}<label>Valor da operação<input id="a" type="number" min="1" value="${S.amount}"></label>
+  <label>Classificação<select id="fc"><option>Todas</option><option>Possível oportunidade</option><option>Acompanhar</option><option>Atenção</option></select></label>
+  <label>Direção<select id="fd"><option>Todas</option><option>alta</option><option>baixa</option><option>neutro</option></select></label><button id="go">Atualizar radar</button></div>
+  <p class="note">Varre os pares favoritos e as moedas da sua carteira. Combina tendência, RSI, MACD, médias, Bollinger, padrões recentes, confluência diário × semanal e custos. É triagem para estudo, não recomendação.</p><div id="rd"></div>`;
+  const show=()=>{
+    const fc=$('#fc').value,fd=$('#fd').value,L=lastRadar.filter(x=>(fc==='Todas'||x.cls===fc)&&(fd==='Todas'||x.dir===fd));
+    $('#rd').innerHTML=L.length?`<div style="overflow-x:auto"><table><tr><th>Par</th><th>Cotação</th><th>Direção</th><th>Classificação</th><th>Incerteza</th><th>Justificativa</th></tr>${L.map(x=>`<tr><td><a href="#" data-g="${x.b}/${x.q}">${badge(x.b)}${badge(x.q)}${x.b}/${x.q}</a></td><td>${x.err?'—':nf(x.ref,x.ref<1?5:4)}</td><td>${x.dir}</td><td class="${x.cls==='Possível oportunidade'?'up':x.cls==='Atenção'?'warn':''}"><b>${x.cls}</b></td><td>${x.incerteza}</td><td><details><summary>${x.motivos[0]}</summary><ul>${x.motivos.slice(1).map(t=>`<li>${t}</li>`).join('')}</ul><p class="note">Favoráveis: ${x.fav.join(', ')||'—'}. Contrários: ${x.contra.join(', ')||'—'}. Análise em ${x.quando}; dados até ${x.ate}.</p></details></td></tr>`).join('')}</table></div>`:'<p class="note">Nenhum par com esses filtros.</p>';
+    m.querySelectorAll('[data-g]').forEach(a=>a.onclick=e=>{e.preventDefault();[S.base,S.quote]=a.dataset.g.split('/');go('analise')});
+  };
+  const run=async()=>{
+    S.profile=$('#p').value;S.amount=+$('#a').value||10000;save();$('#rd').textContent='Analisando os pares…';
+    const pairs=[...FAVORITES];for(const p of positions(S.ops))if(p.qtd>0&&!pairs.some(([b,q])=>b===p.moeda&&q==='BRL'))pairs.push([p.moeda,'BRL']);
+    const quando=new Date().toLocaleString('pt-BR');
+    lastRadar=await Promise.all(pairs.map(async([b,q])=>{
+      try{const bcb=(q==='BRL'||b==='BRL'),r=await getSeries(b,q,bcb?730:120),x=radar(r.points,r.ohlc,prof(),S.amount,r.agg);return{b,q,ref:last(r.points).c,quando,ate:last(r.points).t,...x}}
+      catch(e){return{b,q,err:1,cls:'Atenção',dir:'neutro',incerteza:'alto',fav:[],contra:[],motivos:[`Dados indisponíveis: ${e.message}`],quando,ate:'—'}}
+    }));show();
+  };
+  $('#go').onclick=run;$('#p').onchange=run;$('#a').onchange=run;$('#fc').onchange=show;$('#fd').onchange=show;run();
+}
+async function buildReport(t){
+  const sp=prof(),k=(1-sp.ss/100)*(1-sp.iofS/100)*(1-sp.fee/100),pct2=n=>n==null?null:Math.round(n*100)/100;
+  if(t==='ops')return{titulo:'Operações registradas',filtros:'Todas as operações, reais e simuladas',fonte:'Registros locais do usuário',headers:['Data','Tipo','Moeda','Quantidade','Total (R$)','Taxas e IOF (R$)','Valor da moeda (R$)','Cotação paga (R$)','Preço com taxas (R$)','Instituição','Simulação'],
+    rows:[...S.ops].sort((a,b)=>a.date<b.date?-1:1).map(o=>[o.date,o.tipo,o.moeda,o.qtd,o.total,o.taxas,o.total-o.taxas,(o.total-o.taxas)/o.qtd,o.total/o.qtd,clean(o.inst),o.sim?'Sim':'Não'])};
+  if(t==='pos'){const pos=positions(S.ops),px=await Promise.all(pos.map(p=>getSeries(p.moeda,'BRL',10).then(r=>last(r.points).c).catch(()=>null)));
+    return{titulo:'Posições e rentabilidade',filtros:`Somente operações reais; custos de venda do perfil “${sp.nome}”`,fonte:'Cotação de referência (Banco Central/Frankfurter) e registros do usuário. Valores líquidos são estimativas.',headers:['Moeda','Saldo','Preço médio com taxas (R$)','Custo total (R$)','Cotação atual (R$)','Líquido se vender (R$)','Não realizado (R$)','Rentabilidade não realizada (%)','Lucro realizado (R$)'],
+    rows:pos.map((p,j)=>{const v=px[j],liq=v==null||p.qtd<=0?null:p.qtd*v*k-sp.fixed,nr=liq==null?null:liq-p.custo;return[p.moeda,p.qtd,p.pm,p.custo,v,liq,nr,nr==null?null:pct2(nr/p.custo*100),p.real]})}}
+  if(t==='al')return{titulo:'Alertas de preço de venda',filtros:'Todos os alertas',fonte:'Registros locais do usuário',headers:['Moeda','Preço alvo (R$)','Motivo','Estado','Disparado em','Cotação no disparo (R$)'],rows:S.alerts.map(a=>[a.moeda,a.alvo,clean(a.descr),a.ativo?'Ativo':'Disparado',a.disparado?new Date(a.disparado).toLocaleString('pt-BR'):'',a.preco??null])};
+  if(t==='radar')return{titulo:'Radar de oportunidades',filtros:`Perfil de custos “${sp.nome}”, valor ${nf(S.amount,2)}`,fonte:'Banco Central (PTAX) e Frankfurter (BCE), cotações de referência',headers:['Par','Cotação','Direção','Classificação','Placar diário','Placar semanal','Equilíbrio de ida e volta (%)','Chance de superar em 7 dias (%)','Incerteza','Justificativa','Análise em'],
+    rows:lastRadar.map(x=>[`${x.b}/${x.q}`,x.err?null:x.ref,x.dir,x.cls,pct2(x.score),pct2(x.sw),pct2(x.be),x.p7==null?null:Math.round(x.p7*100),x.incerteza,x.motivos.join(' | '),x.quando])};
+  const b=$('#rb').value,q=$('#rq').value,d=+$('#rd').value,r=await getSeries(b,q,d);
+  return{titulo:`Histórico de cotações ${b}/${q}`,filtros:`Últimos ${d} dias${r.ohlc?'':' (fonte só com fechamento diário)'}`,fonte:r.source,headers:['Data','Abertura','Máxima','Mínima','Fechamento'],rows:r.points.map(p=>[p.t,p.o,p.h,p.l,p.c])};
+}
+async function viewRelatorios(m){
+  m.innerHTML=`<h2>Relatórios</h2><div class="row noprint"><label>Relatório<select id="rt"><option value="ops">Operações</option><option value="pos">Posições e rentabilidade</option><option value="al">Alertas de preço</option><option value="hist">Histórico de cotações</option><option value="radar">Radar de oportunidades</option></select></label>
+  <span id="hx" class="row" style="display:none;margin:0"><label>Moeda<select id="rb">${cur(S.base)}</select></label><label>Contra<select id="rq">${cur(S.quote)}</select></label><label>Período<select id="rd">${PERIODS.map(([d,l])=>`<option value="${d}"${d===S.days?' selected':''}>${l}</option>`).join('')}</select></label></span>
+  <button id="rcsv">Baixar CSV</button><button id="rpdf">Imprimir / salvar PDF</button></div>
+  <p class="note noprint">O CSV abre direto no Excel em português (separador “;”, vírgula decimal). Para PDF, escolha “Salvar como PDF” na janela de impressão. Arquivo .xlsx nativo ainda não existe.</p><div id="rep"></div>`;
+  let cur2=null;
+  const run=async()=>{
+    const t=$('#rt').value;$('#hx').style.display=t==='hist'?'':'none';$('#rep').textContent='Gerando…';
+    try{cur2=await buildReport(t);const f=v=>typeof v==='number'?nf(v,Math.abs(v)<100&&!Number.isInteger(v)?4:2):(v??'');
+      $('#rep').innerHTML=`<h3>${cur2.titulo}</h3><p class="note">Gerado em ${new Date().toLocaleString('pt-BR')} · Filtros: ${cur2.filtros} · Fonte: ${cur2.fonte}</p>${cur2.rows.length?`<div style="overflow-x:auto"><table><tr>${cur2.headers.map(h=>`<th>${h}</th>`).join('')}</tr>${cur2.rows.slice(0,300).map(r=>`<tr>${r.map(v=>`<td>${clean(f(v))}</td>`).join('')}</tr>`).join('')}</table></div>${cur2.rows.length>300?`<p class="note">Mostrando 300 de ${cur2.rows.length} linhas; o CSV traz todas.</p>`:''}`:'<p class="note">Sem dados neste relatório. Para o radar, abra a aba Radar antes.</p>'}`;
+    }catch(e){cur2=null;$('#rep').innerHTML=err(e,'o relatório')}
+  };
+  $('#rcsv').onclick=()=>{if(!cur2)return;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv(cur2.headers,cur2.rows)],{type:'text/csv;charset=utf-8'}));a.download=`${cur2.titulo.toLowerCase().replace(/[^a-z0-9]+/g,'-')}-${new Date().toISOString().slice(0,10)}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)};
+  $('#rpdf').onclick=()=>window.print();
+  m.querySelectorAll('select').forEach(e=>e.onchange=run);run();
 }

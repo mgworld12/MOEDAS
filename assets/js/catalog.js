@@ -7,7 +7,7 @@ const TD=F('Topo duplo','Reversão','baixa','Dois topos no mesmo nível após um
 const TT=F('Topo triplo','Reversão','baixa','Três topos no mesmo nível: a resistência foi testada três vezes. Rompimento do suporte confirma a reversão.',[[0,.2],[.15,.75],[.3,.45],[.5,.75],[.7,.45],[.85,.75],[1,.2]],[[.3,.45,1,.45]]);
 const TA=F('Triângulo ascendente','Triângulos','alta','Resistência horizontal e fundos cada vez mais altos. Rompimento da resistência costuma indicar alta.',[[0,.3],[.15,.8],[.3,.45],[.45,.8],[.6,.6],[.75,.8],[.88,.72],[1,.95]],[[0,.8,.85,.8],[0,.3,.88,.72]],true);
 const BA=F('Bandeira de alta','Continuidade','alta','Alta forte (mastro) seguida de pequena correção inclinada. Rompimento para cima retoma a alta.',[[0,.1],[.3,.8],[.45,.65],[.55,.72],[.7,.58],[.8,.65],[1,.98]],[[.3,.82,.8,.66],[.3,.62,.8,.46]]);
-const CA=F('Cunha ascendente','Cunhas','baixa','Máximas e mínimas sobem, mas o canal se estreita. O desfecho comum é rompimento para baixo.',[[0,.2],[.15,.5],[.25,.4],[.45,.7],[.55,.6],[.75,.85],[.85,.75],[1,.3]],[[0,.2,.85,.75],[.15,.5,.8,.88]]);
+const CA=F('Cunha ascendente','Cunhas','baixa','Máximas e mínimas sobem, mas o canal se estreita. O desfecho comum é rompimento para baixo.',[[0,.2],[.15,.5],[.25,.4],[.45,.7],[.55,.6],[.75,.85],[.85,.75],[1,.3]],[[0,.2,.85,.75],[.15,.5,.8,.88]],true);
 const CH=F('Canal de alta','Canais e consolidação','alta','Preço sobe entre duas linhas paralelas inclinadas. Atenção ao rompimento da linha inferior.',[[0,.1],[.2,.4],[.3,.3],[.5,.6],[.6,.5],[.8,.8],[.9,.7],[1,.9]],[[0,.05,1,.7],[0,.35,1,1]],true);
 export const FIGURAS=[
   OCO,M(OCO,'Ombro-cabeça-ombro invertido','alta','Após uma queda, três fundos com o central mais profundo. Fechamento acima da linha de pescoço sugere reversão para alta.',true),
@@ -17,7 +17,7 @@ export const FIGURAS=[
   F('Triângulo simétrico','Triângulos','neutro','Topos descendentes e fundos ascendentes convergem. A direção só fica definida no rompimento.',[[0,.2],[.15,.85],[.3,.3],[.5,.75],[.65,.4],[.8,.65],[1,.9]],[[0,.9,.8,.6],[0,.2,.8,.5]],true),
   BA,M(BA,'Bandeira de baixa','baixa','Queda forte (mastro) seguida de pequena correção inclinada para cima. Rompimento para baixo retoma a queda.'),
   F('Flâmula','Continuidade','neutro','Movimento forte seguido de consolidação em triângulo pequeno. Costuma continuar a tendência anterior.',[[0,.1],[.3,.8],[.45,.6],[.55,.76],[.65,.66],[.75,.72],[1,.98]],[[.3,.8,.78,.7],[.3,.5,.78,.7]]),
-  CA,M(CA,'Cunha descendente','alta','Máximas e mínimas caem, mas o canal se estreita. O desfecho comum é rompimento para cima.'),
+  CA,M(CA,'Cunha descendente','alta','Máximas e mínimas caem, mas o canal se estreita. O desfecho comum é rompimento para cima.',true),
   CH,M(CH,'Canal de baixa','baixa','Preço cai entre duas linhas paralelas inclinadas. Atenção ao rompimento da linha superior.',true),
   F('Canal lateral','Canais e consolidação','neutro','Preço oscila entre suporte e resistência horizontais, sem tendência definida.',[[0,.3],[.2,.7],[.4,.3],[.6,.7],[.8,.3],[1,.7]],[[0,.75,1,.75],[0,.25,1,.25]],true),
   F('Retângulo','Canais e consolidação','neutro','Consolidação entre suporte e resistência; costuma terminar em rompimento na direção da tendência anterior.',[[0,.2],[.1,.7],[.3,.3],[.5,.7],[.7,.3],[.85,.7],[1,.95]],[[0,.72,.9,.72],[0,.28,.9,.28]]),

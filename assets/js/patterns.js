@@ -55,10 +55,10 @@ function trendPatterns(P,out){
     const st=Math.min(hi[0],lo[0]),ie=Math.max(hi[nh-1],lo[nl-1]);if(ie-st<15)continue;
     const U=i=>uh.y+uh.m*(i-uh.a),Dn=i=>ul.y+ul.m*(i-ul.a),w0=U(st)-Dn(st),w1=U(ie)-Dn(ie);if(!(w0>0&&w1>0))continue;
     const av=(U(st)+Dn(st)+U(ie)+Dn(ie))/4,dh=uh.m*(ie-st)/av,dl=ul.m*(ie-st)/av,ratio=w1/w0,fl=d=>Math.abs(d)<.015;let c=null;
-    if(ratio<.75){if(fl(dh)&&dl>.015)c=['Triângulo ascendente','alta'];else if(fl(dl)&&dh<-.015)c=['Triângulo descendente','baixa'];else if(dh<-.015&&dl>.015)c=['Triângulo simétrico','neutro']}
+    if(ratio<.75){if(fl(dh)&&dl>.015)c=['Triângulo ascendente','alta'];else if(fl(dl)&&dh<-.015)c=['Triângulo descendente','baixa'];else if(dh<-.015&&dl>.015)c=['Triângulo simétrico','neutro'];else if(dh>.015&&dl>.015)c=['Cunha ascendente','baixa'];else if(dh<-.015&&dl<-.015)c=['Cunha descendente','alta']}
     else if(ratio>.85&&ratio<1.15&&Math.abs(dh-dl)<.012){if(dh>.02)c=['Canal de alta','alta'];else if(dh<-.02)c=['Canal de baixa','baixa'];else if(fl(dh)&&fl(dl))c=['Canal lateral','neutro']}
     if(!c)continue;
-    const [nome,dir0]=c,tri=nome.startsWith('Tri'),id=ie+K;let ev=null;
+    const [nome,dir0]=c,tri=/^(Tri|Cunha)/.test(nome),id=ie+K;let ev=null;
     for(let i=id+1;i<=end&&!ev;i++){if(P[i].c>U(i)*1.002)ev='up';else if(P[i].c<Dn(i)*.998)ev='dn'}
     let estado=tri?'Confirmação pendente':'Identificada',dir=dir0;
     if(ev){if(!tri)estado='Invalidada';else if(nome.endsWith('simétrico')){estado='Confirmada';dir=ev==='up'?'alta':'baixa'}else estado=(ev==='up')===(dir0==='alta')?'Confirmada':'Invalidada'}
@@ -67,8 +67,8 @@ function trendPatterns(P,out){
     out.push(mk(nome,dir,estado,P,id,pts,[{t:P[st].t,p1:U(st),t2:P[end].t,p2:U(end)},{t:P[st].t,p1:Dn(st),t2:P[end].t,p2:Dn(end)}],
       Math.round(100*(.5*clamp(touches/8)+.5*clamp(1-dev/.006))),
       [`Toques: ${nh} nos topos e ${nl} nos fundos`,`Desvio máximo das linhas: ${(dev*100).toFixed(2)}% (máx. 0,6%)`,`Duração: ${ie-st} barras`,tri?`Estreitamento: largura final = ${(ratio*100).toFixed(0)}% da inicial`:`Linhas paralelas: largura final = ${(ratio*100).toFixed(0)}% da inicial`],
-      tri?{p:U(end),txt:nome.endsWith('descendente')?`Fechamento abaixo de ${f4(Dn(end))}`:nome.endsWith('ascendente')?`Fechamento acima de ${f4(U(end))}`:`Fechamento acima de ${f4(U(end))} ou abaixo de ${f4(Dn(end))}`}:{p:U(end),txt:`Linha superior em ${f4(U(end))}; inferior em ${f4(Dn(end))}`},
-      tri?{p:Dn(end),txt:nome.endsWith('descendente')?`Fechamento acima de ${f4(U(end))}`:nome.endsWith('ascendente')?`Fechamento abaixo de ${f4(Dn(end))}`:'Rompimento falso, com retorno ao interior do triângulo'}:{p:Dn(end),txt:'Fechamento fora das linhas do canal'}));
+      tri?{p:U(end),txt:dir0==='baixa'?`Fechamento abaixo de ${f4(Dn(end))}`:dir0==='alta'?`Fechamento acima de ${f4(U(end))}`:`Fechamento acima de ${f4(U(end))} ou abaixo de ${f4(Dn(end))}`}:{p:U(end),txt:`Linha superior em ${f4(U(end))}; inferior em ${f4(Dn(end))}`},
+      tri?{p:Dn(end),txt:dir0==='baixa'?`Fechamento acima de ${f4(U(end))}`:dir0==='alta'?`Fechamento abaixo de ${f4(Dn(end))}`:'Rompimento falso, com retorno ao interior do triângulo'}:{p:Dn(end),txt:'Fechamento fora das linhas do canal'}));
     return;
   }
 }

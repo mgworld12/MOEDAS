@@ -21,12 +21,14 @@ export async function getSeries(b,q,days){
   const key=`s:${b}${q}:${days}`;
   try{
     if(b===q)throw new Error('Escolha moedas diferentes');
-    let points,source,ohlc;
+    let points,source,ohlc,agg=false;
     if(q==='BRL'&&BCB.includes(b)){points=await bcb(b,days);source=SRC_BCB;ohlc=true}
     else if(b==='BRL'&&BCB.includes(q)){points=(await bcb(q,days)).map(p=>({t:p.t,o:1/p.o,h:1/p.l,l:1/p.h,c:1/p.c}));source=SRC_BCB+' (invertida)';ohlc=true}
-    else{points=await ecb(b,q,days);source='Frankfurter — taxas de referência do BCE (fechamento diário)';ohlc=false}
+    else{points=await ecb(b,q,days);source='Frankfurter — taxas de referência do BCE (fechamento diário)';ohlc=false;agg=medGap(points)>=5}
     if(!points.length)throw new Error('Par sem dados nas fontes integradas');
-    const r={points,source,ohlc,fetchedAt:Date.now(),stale:false};await kvSet(key,r);return r;
+    const r={points,source,ohlc,agg,fetchedAt:Date.now(),stale:false};await kvSet(key,r);return r;
   }catch(e){const c=await kvGet(key);if(c)return{...c,stale:true,error:e.message};throw e}
 }
 export const wiseAdapter={id:'wise',disponivel:false,motivo:'A Wise exige token privado. Ative por um serviço intermediário (veja README); até lá, os custos usam os perfis configuráveis.'};
+
+function medGap(P){const g=P.slice(1).map((p,i)=>(new Date(p.t)-new Date(P[i].t))/864e5).sort((a,b)=>a-b);return g.length?g[g.length>>1]:0}
