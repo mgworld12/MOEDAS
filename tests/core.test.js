@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {lot,totalFromReceive,positions,saleNet,targetRate,hits,parseBackup} from '../assets/js/core.js';
+const near=(a,b,e=1e-6)=>assert.ok(Math.abs(a-b)<e,`${a} !≈ ${b}`);
+const l={id:1,date:'2026-12-01',moeda:'USD',rate:5,total:1000,taxa:10,iof:20},c=lot(l);
+near(c.final,194);near(c.gross,200);near(c.feesFx,6);near(c.avg,1000/194);near(totalFromReceive(194,5,10,20),1000);
+const ps=positions([l],[{id:2,date:'2026-12-10',moeda:'USD',qtd:94,rate:5.4,recebido:500}]);
+near(ps[0].units,100);near(ps[0].cost,1000-94*1000/194);near(ps[0].real,500-94*1000/194);
+const s0={fee:0,iof:0};near(saleNet(194,targetRate(1000,194,10,s0),s0),1100);
+const s1={fee:.6,iof:.38};near(saleNet(194,targetRate(1000,194,10,s1),s1),1100);
+const al=[{id:1,moeda:'USD',alvo:6,ativo:true}];assert.equal(hits(al,'USD',6.01).length,1);assert.equal(hits(al,'USD',5.9).length,0);
+const bk={app:'investimento-em-moedas-v1',lots:[l],vendas:[],alertas:[{id:1,moeda:'USD',alvo:6,desc:'<b>x</b>',ativo:true}],venda:s1,compra:{fee:.8}};
+const r=parseBackup(JSON.stringify(bk));assert.equal(r.dados.lots.length,1);assert.equal(r.dados.alertas[0].desc,'bx/b');
+assert.ok(parseBackup('{').erro&&parseBackup('{"app":"x"}').erro&&parseBackup(JSON.stringify({...bk,lots:[{...l,taxa:2000}]})).erro);
+console.log('Todos os testes passaram.');
