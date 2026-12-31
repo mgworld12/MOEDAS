@@ -1,20 +1,31 @@
 <!doctype html>
 <html lang="pt-BR" data-theme="dark">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Investimento em Moedas</title>
-<link rel="manifest" href="manifest.json"><link rel="icon" href="assets/icons/icon.svg">
-<meta name="theme-color" content="#0f141b">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Investimento em Moedas</title><link rel="manifest" href="manifest.json"><link rel="icon" href="assets/icons/icon.svg"><meta name="theme-color" content="#0e131a">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/css/style.css">
-<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
-</head>
+<link rel="stylesheet" href="assets/css/style.css"></head>
 <body>
-<header><strong class="brand">Investimento em Moedas</strong>
-<nav id="nav"><button data-v="inicio">Início</button><button data-v="conversor">Conversor</button><button data-v="analise">Análise</button><button data-v="radar">Radar</button><button data-v="figuras">Figuras</button><button data-v="carteira">Carteira</button><button data-v="relatorios">Relatórios</button><button data-v="custos">Custos</button></nav>
-<button id="theme" aria-label="Alternar tema claro/escuro" title="Alternar tema claro/escuro"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button></header>
-<main id="main"></main>
-<footer>Ferramenta informativa e analítica. Não realiza operações, não é recomendação de investimento e não garante resultados. Cotações de referência não são preços executáveis.</footer>
+<header><h1>Investimento em Moedas</h1><button id="theme" aria-label="Alternar tema claro/escuro" title="Alternar tema claro/escuro"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button></header>
+<main>
+<section id="resumo" class="stats" aria-label="Resumo"></section>
+<section class="sec"><h2>Registrar compra</h2>
+<div class="fgrid"><label>Moeda<select id="cm"></select></label><label>Data da compra<input id="cd" type="date"></label>
+<label>Cotação (R$ por unidade)<input id="cr" type="number" step="any" min="0"></label>
+<label>Taxa da Wise (R$)<input id="ct" type="number" step="any" min="0" value="0"></label><label>IOF (R$)<input id="ci" type="number" step="any" min="0" value="0"></label>
+<label>Valor pago em R$<input id="cT" type="number" step="any" min="0"></label><label>Quantidade recebida (moeda)<input id="cQ" type="number" step="any" min="0"></label></div>
+<p class="note">Preencha o valor em reais <b>ou</b> a quantidade: o outro campo é calculado. As taxas saem do valor antes da conversão, como na Wise. <span id="cn"></span></p>
+<p id="cp" class="note"></p><button id="cadd" class="pri">Adicionar compra</button></section>
+<section class="sec"><h2>Minhas compras</h2><div id="lotes" class="scroll"></div></section>
+<section class="sec"><h2>Posições</h2><div id="pos" class="scroll"></div></section>
+<section class="sec"><h2>Planejar venda</h2><div id="venda"></div><div id="alertas"></div></section>
+<section class="sec"><h2>Comparar moedas hoje</h2><div id="cmpsel" class="chips"></div>
+<div class="fgrid"><label>Valor em R$<input id="cv" type="number" min="1" value="1000"></label><label>Custo estimado da compra (%)<input id="cf" type="number" step="any" min="0" value="0.8"></label></div><div id="cmp" class="scroll"></div></section>
+<section class="sec"><h2>Dados e backup</h2><p class="note">Seus dados ficam só neste navegador. Exporte um arquivo para guardar ou levar a outro aparelho.</p>
+<div class="fgrid"><button id="bex">Exportar backup</button><label>Importar backup<input id="bim" type="file" accept=".json,application/json"></label></div>
+<p class="note"><a href="fase-2-graficos/">Gráficos e análise técnica (fase 2)</a></p></section>
+<p class="note">Ferramenta informativa. Cotações de referência não são preços executáveis; resultados são estimativas e não garantem ganhos. Taxas e IOF de exemplo devem ser ajustados.</p>
+</main>
+<footer id="tick" aria-label="Cotações do dia"></footer>
 <script type="module" src="assets/js/app.js"></script>
 </body></html>
