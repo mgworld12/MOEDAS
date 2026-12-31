@@ -45,4 +45,14 @@ const S0={ops,profiles:PROFILES,alerts:[{id:1,moeda:'USD',alvo:6,descr:'<b>x</b>
 const bk=parseBackup(makeBackup(S0));assert.equal(bk.dados.ops.length,4);assert.equal(bk.dados.alerts[0].descr,'bx/b');assert.ok(!bk.dados.alerts[0].descr.includes('<'));
 assert.ok(parseBackup('{').erro&&parseBackup('{"app":"x"}').erro&&parseBackup(JSON.stringify({app:'investimento-em-moedas',ops:[{id:1,tipo:'compra',moeda:'USD',date:'2026-01-01',qtd:1,total:5,taxas:9}]})).erro);
 assert.equal(hits(S0.alerts,'USD',6.01).length,1);assert.equal(hits(S0.alerts,'USD',5.9).length,0);assert.equal(hits(S0.alerts,'EUR',9).length,0);
+import {radar,weekly} from '../assets/js/radar.js';import {csv} from '../assets/js/reports.js';
+const wd=Array.from({length:14},(_,i)=>{const d=new Date(Date.UTC(2026,0,5)+i*864e5).toISOString().slice(0,10);return{t:d,o:i+1,h:i+2,l:i,c:i+1.5}});
+const wk=weekly(wd);assert.equal(wk.length,2);assert.equal(wk[0].o,1);assert.equal(wk[0].c,7.5);assert.equal(wk[0].h,8);assert.equal(wk[0].l,0);
+const base=new Date(Date.UTC(2025,0,6)),calm=Array.from({length:300},(_,i)=>{const c=5+i*.002+Math.sin(i)*.001;return{t:new Date(+base+i*864e5).toISOString().slice(0,10),o:c,h:c+.001,l:c-.001,c}});
+const rc=radar(calm,true,PROFILES.especie);assert.equal(rc.cls,'Atenção');assert.ok(rc.motivos.some(m=>m.includes('custos pesam')));
+const rf=radar(calm,true,PROFILES.ref);assert.ok(['Possível oportunidade','Acompanhar','Atenção'].includes(rf.cls)&&rf.motivos.length>=3);
+assert.equal(radar(calm,true,PROFILES.ref,1e4,true).cls,'Atenção');
+const wg=line([[0,8],[10,10],[20,8],[30,10.6],[40,9.2],[50,11.2],[60,10.4],[70,11.8],[100,8]]);
+const cw=detect(wg,false).find(p=>p.nome==='Cunha ascendente');assert.ok(cw&&cw.dir==='baixa'&&cw.estado==='Confirmada');
+assert.equal(csv(['a','b'],[[1.5,'=x'],['x;y',null]]),'\ufeffa;b\r\n1,5;\'=x\r\n"x;y";');
 console.log('Todos os testes passaram.');
