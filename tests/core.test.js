@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {cost,qtyFromTotal,sale,saleRateFor,iofDefault,ratio,breakEven,winRate,positions,hits,parseBackup} from '../assets/js/core.js';
+import {rangePos,pickBest,cost,qtyFromTotal,sale,saleRateFor,iofDefault,ratio,breakEven,winRate,positions,hits,parseBackup} from '../assets/js/core.js';
 const near=(a,b,e=1e-6)=>assert.ok(Math.abs(a-b)<e,`${a} !≈ ${b}`);
 const c=cost({qtd:100,cambio:5,taxa:10,iofPct:3.5});near(c.base,500);near(c.iof,17.5);near(c.total,527.5);
 const q=qtyFromTotal({total:527.5,cambio:5,taxa:10,iofPct:3.5});near(q.qtd,100);near(q.iof,17.5);
@@ -17,4 +17,9 @@ const al=[{id:1,moeda:'USD',rec:'BRL',alvo:6,ativo:true}];assert.equal(hits(al,'
 const bk={app:'investimento-em-moedas-v2',lots,vendas:[],alertas:[{id:1,moeda:'USD',rec:'BRL',alvo:6,desc:'<b>x</b>',ativo:true}],cfg:{iofCompra:3.5},extra:['NZD','xx']};
 const r=parseBackup(JSON.stringify(bk));assert.equal(r.dados.lots.length,1);assert.equal(r.dados.alertas[0].desc,'bx/b');assert.deepEqual(r.dados.extra,['NZD']);
 assert.ok(parseBackup('{').erro&&parseBackup('{"app":"x"}').erro&&parseBackup(JSON.stringify({...bk,lots:[{...lots[0],qtd:-1}]})).erro);
+near(rangePos([1,2,3]),1);near(rangePos([3,2,1]),0);near(rangePos([1,3,2]),.5);assert.equal(rangePos([2,2]),null);
+const rw=[{m:'EUR',pos:.1,held:false},{m:'USD',pos:.85,held:true},{m:'GBP',pos:.95,held:false},{m:'CHF',pos:null,held:true}];
+assert.deepEqual(pickBest(rw),{buy:'EUR',sell:'USD'});
+assert.deepEqual(pickBest([{m:'A',pos:.5,held:true},{m:'B',pos:.55,held:true}]),{buy:null,sell:null});
+assert.deepEqual(pickBest([{m:'A',pos:.2,held:false},{m:'B',pos:.9,held:false}]),{buy:'A',sell:null});
 console.log('Todos os testes passaram.');
