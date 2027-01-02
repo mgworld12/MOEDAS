@@ -7,3 +7,5 @@ Cotação de referência: Banco Central (PTAX) e BCE (Frankfurter). A cotação 
 As minibandeiras vêm do flagcdn.com (precisam de internet); sem elas, aparece só a sigla.
 ## Rodar e publicar
 `npm test` (Node 18+) e `python3 -m http.server 8000`. No GitHub Pages: substitua TODOS os arquivos do repositório por esta pasta (o `index.html` na raiz) e abra com Ctrl+F5.
+
+- **Paridade de moedas:** gráfico de linha (1 mês a 1 ano) de um par escolhido ou, no modo comparação, das moedas da análise partindo de 100; passe o mouse ou toque para ver data e valores. Fontes: Banco Central e BCE.

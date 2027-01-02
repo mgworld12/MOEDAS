@@ -1,4 +1,4 @@
-const V='inv-v3';
+const V='inv-v4';
 const SHELL=['./','index.html','manifest.json','assets/css/style.css','assets/icons/icon.svg',...['app','core','config','storage','sources'].map(n=>`assets/js/${n}.js`)];
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim())));

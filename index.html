@@ -32,6 +32,13 @@
 <label>Taxa de venda (%)<input id="as" type="number" step="any" min="0"></label><label>IOF de venda (%)<input id="aj" type="number" step="any" min="0"></label></div>
 <div id="cmpsel" class="chips"></div><div id="cmp"></div></article>
 
+<article class="sub" id="paridade"><h3>Paridade de moedas</h3>
+<div class="fr"><div class="fld"><span class="lbl">Moeda</span><div id="f-pa"></div></div><div class="fld"><span class="lbl">Contra</span><div id="f-pb"></div></div>
+<label>Período<select id="pd"><option value="30">1 mês</option><option value="90">3 meses</option><option value="180">6 meses</option><option value="365">1 ano</option></select></label>
+<label class="chk"><input type="checkbox" id="pcmp"> Comparar as moedas da análise (base 100)</label></div>
+<p class="note">Mostra quanto vale 1 unidade da primeira moeda na segunda (por exemplo, EUR/USD). No modo comparação, as moedas marcadas na análise aparecem juntas, todas partindo de 100, na moeda de pagamento da análise.</p>
+<div id="pch"></div></article>
+
 <article class="sub" id="venda"><h3>Venda</h3>
 <div id="vstats" class="stats"></div><div id="vpos" class="scroll"></div>
 <div class="fr">
