@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {rangePos,pickBest,cost,qtyFromTotal,sale,saleRateFor,iofDefault,ratio,breakEven,winRate,positions,hits,parseBackup} from '../assets/js/core.js';
+import {fmtMoney,pnum,rangePos,pickBest,cost,qtyFromTotal,sale,saleRateFor,iofDefault,ratio,breakEven,winRate,positions,hits,parseBackup} from '../assets/js/core.js';
 const near=(a,b,e=1e-6)=>assert.ok(Math.abs(a-b)<e,`${a} !≈ ${b}`);
 const c=cost({qtd:100,cambio:5,taxa:10,iofPct:3.5});near(c.base,500);near(c.iof,17.5);near(c.total,527.5);
 const q=qtyFromTotal({total:527.5,cambio:5,taxa:10,iofPct:3.5});near(q.qtd,100);near(q.iof,17.5);
@@ -22,4 +22,6 @@ const rw=[{m:'EUR',pos:.1,held:false},{m:'USD',pos:.85,held:true},{m:'GBP',pos:.
 assert.deepEqual(pickBest(rw),{buy:'EUR',sell:'USD'});
 assert.deepEqual(pickBest([{m:'A',pos:.5,held:true},{m:'B',pos:.55,held:true}]),{buy:null,sell:null});
 assert.deepEqual(pickBest([{m:'A',pos:.2,held:false},{m:'B',pos:.9,held:false}]),{buy:'A',sell:null});
+near(pnum('R$ 1.000,50'),1000.5);near(pnum('1000'),1000);near(pnum('1.000'),1000);near(pnum('2.5'),2.5);near(pnum('US$ 10'),10);assert.ok(Number.isNaN(pnum('abc')));
+assert.equal(fmtMoney(1000,'BRL').replace(/\s/g,' '),'R$ 1.000,00');assert.ok(fmtMoney(5,'USD').includes('5,00')&&fmtMoney(5,'USD').includes('$'));assert.ok(fmtMoney(5,'XXY').includes('5,00'));
 console.log('Todos os testes passaram.');
