@@ -39,3 +39,7 @@ export function pickBest(rows,lowMax=.4,highMin=.6){
   const ok=rows.filter(r=>r.pos!=null),b=[...ok].sort((a,z)=>a.pos-z.pos)[0],s=ok.filter(r=>r.held).sort((a,z)=>z.pos-a.pos)[0];
   return{buy:b&&b.pos<=lowMax?b.m:null,sell:s&&s.pos>=highMin?s.m:null};
 }
+
+// Valor com símbolo da moeda (ex.: R$ 1.000,00) e leitura tolerante de números digitados (1.000,50 | 1000.5 | R$ 10).
+export const fmtMoney=(v,code)=>{try{return new Intl.NumberFormat('pt-BR',{style:'currency',currency:code}).format(v)}catch{return `${code} ${v.toLocaleString('pt-BR',{minimumFractionDigits:2})}`}};
+export const pnum=t=>{let s=String(t).replace(/[^\d.,]/g,'');if(!s)return NaN;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return parseFloat(s)};

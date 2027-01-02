@@ -1,11 +1,11 @@
 import {CURRENCIES,fl} from './config.js';
 import {kvGet,kvSet} from './storage.js';
 import {getSeries} from './sources.js';
-import {cost,qtyFromTotal,sale,saleRateFor,iofDefault,ratio,breakEven,rangePos,pickBest,positions,hits,parseBackup} from './core.js';
+import {fmtMoney,pnum,cost,qtyFromTotal,sale,saleRateFor,iofDefault,ratio,breakEven,rangePos,pickBest,positions,hits,parseBackup} from './core.js';
 const $=(s,r=document)=>r.querySelector(s),last=a=>a[a.length-1],num=s=>{const x=parseFloat($(s).value);return Number.isFinite(x)?x:NaN};
 const nf=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
 const R=n=>'R$ '+nf(n,2),pc=n=>Number.isFinite(n)?(n>0?'+':'')+nf(n,2)+'%':'—',day=()=>new Date().toISOString().slice(0,10),dt=d=>d.split('-').reverse().join('/');
-let S={lots:[],vendas:[],hoje:{},alertas:[],extra:[],cmp:['USD','EUR','GBP'],apay:'BRL',recebe:1000,theme:'dark',cfg:{iofCompra:3.5,iofVenda:.38,aTaxa:.8,aIof:3.5,aVTaxa:.6,aVIof:.38}};
+let S={lots:[],vendas:[],hoje:{},alertas:[],extra:[],cmp:['USD','EUR','GBP'],apay:'BRL',recebe:1000,par:{a:'EUR',b:'USD',dias:180,cmp:false},theme:'dark',cfg:{iofCompra:3.5,iofVenda:.38,aTaxa:.8,aIof:3.5,aVTaxa:.6,aVIof:.38}};
 const save=()=>kvSet('v2',S),refs={};
 async function ref(m){if(refs[m]&&Date.now()-refs[m].at<3e5)return refs[m];try{const r=await getSeries(m,'BRL',10),p=last(r.points);return refs[m]={v:p.c,t:p.t,at:Date.now()}}catch{return refs[m]={v:null,at:Date.now()}}}
 const bc=async m=>m==='BRL'?1:(await ref(m)).v,toBRL=async m=>m==='BRL'?1:(S.hoje[m]?.v??(await ref(m)).v);
@@ -72,15 +72,15 @@ function chips(){
   $('#cmpsel').innerHTML=codes().filter(c=>c!==S.apay).map(c=>`<label><input type="checkbox" data-c="${c}" ${S.cmp.includes(c)?'checked':''}>${fl(c)}${c}</label>`).join('');
   document.querySelectorAll('[data-c]').forEach(c=>c.onchange=()=>{S.cmp=[...document.querySelectorAll('[data-c]:checked')].map(x=>x.dataset.c);save();renderAnalise()});
 }
-async function priceSeries(m,pay){
-  const g=async c=>(await getSeries(c,'BRL',365));
+async function priceSeries(m,pay,days=365){
+  const g=async c=>(await getSeries(c,'BRL',days));
   if(pay==='BRL'){const r=await g(m);return{pts:r.points.map(p=>({t:p.t,c:p.c})),agg:r.agg}}
   const P=await g(pay),pp=P.points.map(p=>({t:p.t,c:p.c}));
   if(m==='BRL')return{pts:pp.map(p=>({t:p.t,c:1/p.c})),agg:P.agg};
   const r=await g(m);return{pts:ratio(r.points.map(p=>({t:p.t,c:p.c})),pp),agg:r.agg||P.agg};
 }
 let ANA=null;
-function paintRecebe(){const V=parseFloat($('#rv')?.value);document.querySelectorAll('[data-get]').forEach(td=>{td.innerHTML=V>0&&ANA?`<b>${nf(V/(1+ANA.cost/100)/+td.dataset.x,4)}</b> <small>${td.dataset.get}</small>`:'—'})}
+function paintRecebe(){const V=S.recebe;document.querySelectorAll('[data-get]').forEach(td=>{td.innerHTML=V>0&&ANA?`<b>${nf(V/(1+ANA.cost/100)/+td.dataset.x,4)}</b> <small>${td.dataset.get}</small>`:'—'})}
 async function renderAnalise(){
   const tp=num('#at')||0,ip=num('#ai')||0,sp=num('#as')||0,sip=num('#aj')||0,pay=S.apay,box=$('#cmp'),list=S.cmp.filter(c=>c!==pay);
   Object.assign(S.cfg,{aTaxa:tp,aIof:ip,aVTaxa:sp,aVIof:sip});save();
@@ -91,11 +91,12 @@ async function renderAnalise(){
   const {buy:B,sell:Sl}=pickBest(rows.filter(r=>!r.err)),ff=c=>c?`${fl(c)}<b>${c}</b>`:null;ANA={cost:tp+ip};
   const tip=r=>[r.m===B?'Melhor para comprar':r.m===Sl?'Melhor para vender':'',r.pos==null?'Sem histórico diário suficiente para a faixa de 12 meses':`Posição na faixa de 12 meses: ${nf(r.pos*100,0)}% (0% = mínima, 100% = máxima)`,r.h?`Você tem ${nf(r.h.units,4)} ${r.m} (custo médio ${R(r.h.avg)})${r.pl!=null?`; resultado ${pc(r.pl)} sobre o custo, antes dos custos de venda`:''}`:''].filter(Boolean).join('\n');
   box.innerHTML=`<p>Custo de compra ${nf(tp+ip,2)}% + custo de venda ${nf(sp+sip,2)}%: a cotação precisa subir cerca de <b>${nf(be,2)}%</b> para empatar na ida e na volta.</p>
-  <table class="ana"><thead><tr><th class="l">Moeda</th><th>Câmbio (${pay})</th><th class="rp">Recebe por <input id="rv" class="rv" type="number" min="0" step="any" list="rvo" value="${S.recebe}" aria-label="Valor a converter"> <span>${pay}</span><datalist id="rvo"><option value="1"><option value="10"><option value="100"><option value="1000"></datalist></th><th>Dia</th><th>~1 mês</th><th>Ano</th></tr></thead><tbody>${rows.map(r=>r.err?`<tr><td class="l" data-l="Moeda">${fl(r.m)}<b>${r.m}</b></td><td colspan="5" class="note">Sem dados nas fontes para este par</td></tr>`:`<tr><td class="l" data-l="Moeda"><span class="fb ${r.m===B?'buy':r.m===Sl?'sell':''}" tabindex="0" data-tip="${tip(r)}" aria-label="${r.m}. ${tip(r).replace(/\n/g,'. ')}">${ff(r.m)}</span></td><td data-l="Câmbio (${pay})">${nf(r.x,4)}</td><td data-l="Recebe" data-get="${r.m}" data-x="${r.x}"></td><td data-l="Dia">${pc(r.d1)}</td><td data-l="~1 mês">${pc(r.d22)}</td><td data-l="Ano">${pc(r.ano)}</td></tr>`).join('')}</tbody></table>
+  <table class="ana"><thead><tr><th class="l">Moeda</th><th>Câmbio (${pay})</th><th class="rp">Recebe por <input id="rv" class="rv" type="text" inputmode="decimal" list="rvo" value="${fmtMoney(S.recebe,pay)}" aria-label="Valor a converter em ${pay}"><datalist id="rvo"><option value="1"><option value="10"><option value="100"><option value="1000"></datalist></th><th>Dia</th><th>~1 mês</th><th>Ano</th></tr></thead><tbody>${rows.map(r=>r.err?`<tr><td class="l" data-l="Moeda">${fl(r.m)}<b>${r.m}</b></td><td colspan="5" class="note">Sem dados nas fontes para este par</td></tr>`:`<tr><td class="l" data-l="Moeda"><span class="fb ${r.m===B?'buy':r.m===Sl?'sell':''}" tabindex="0" data-tip="${tip(r)}" aria-label="${r.m}. ${tip(r).replace(/\n/g,'. ')}">${ff(r.m)}</span></td><td data-l="Câmbio (${pay})">${nf(r.x,4)}</td><td data-l="Recebe" data-get="${r.m}" data-x="${r.x}"></td><td data-l="Dia">${pc(r.d1)}</td><td data-l="~1 mês">${pc(r.d22)}</td><td data-l="Ano">${pc(r.ano)}</td></tr>`).join('')}</tbody></table>
   <p class="sum"><b>Melhor para comprar:</b> ${ff(B)||'nenhuma moeda em região favorável hoje'} &nbsp;·&nbsp; <b>Melhor para vender:</b> ${ff(Sl)||(held.size?'nenhuma das suas moedas em região favorável hoje':'você ainda não tem moedas na carteira')}</p>
   <p class="note">Critério: posição da cotação na faixa dos últimos 12 meses. Comprar fica indicado perto da mínima (até 40% da faixa); vender, perto da máxima (a partir de 60%), só entre as moedas marcadas que você possui. “Ano” é a variação nos últimos 12 meses. É uma leitura do passado, não uma previsão: uma moeda perto da mínima pode continuar caindo. Taxa e IOF são os mesmos para todas as moedas.</p>`;
-  const rv=$('#rv');rv.oninput=()=>{const v=parseFloat(rv.value);if(v>0){S.recebe=v;save()}paintRecebe()};
-  rv.onfocus=()=>{rv.dataset.prev=rv.value;rv.value=''};rv.onblur=()=>{if(!rv.value){rv.value=rv.dataset.prev;paintRecebe()}};paintRecebe();
+  const rv=$('#rv'),fix=()=>{const v=pnum(rv.value);if(v>0)S.recebe=v;rv.value=fmtMoney(S.recebe,pay);save();paintRecebe()};
+  rv.oninput=e=>{const v=pnum(rv.value);if(v>0){S.recebe=v;paintRecebe()}if(e.inputType==='insertReplacementText')fix()};
+  rv.onfocus=()=>{rv.value=''};rv.onblur=fix;rv.onchange=fix;rv.onkeydown=e=>{if(e.key==='Enter')rv.blur()};paintRecebe();if(S.par.cmp)renderParidade();
 }
 ['#at','#ai','#as','#aj'].forEach(i=>$(i).onchange=renderAnalise);
 
@@ -165,6 +166,42 @@ const renderAll=()=>{renderLotes();return renderVenda()};
   fsel($('#f-apay'),()=>S.apay,v=>{S.apay=v;anaDefaults();anaFields();chips();renderAnalise()});
   drawSell=fsel($('#f-sell'),()=>vs.sell,v=>{vs.sell=v;onSellPair()},()=>POS.map(p=>p.moeda));fsel($('#f-rec'),()=>vs.rec,v=>{vs.rec=v;onSellPair()});
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('service-worker.js').catch(()=>{});
-  onPair();anaFields();chips();renderAll();renderAlertas();renderAnalise();renderTick();checkAlertas();
+  onPair();anaFields();chips();renderAll();renderAlertas();renderAnalise();initParidade();renderTick();checkAlertas();
   setInterval(()=>{renderTick();checkAlertas()},3e5);
 })();
+
+/* ---------- Paridade de moedas (gráfico) ---------- */
+const PAL=['#5aa7ff','#3ecf9e','#f0b429','#ff7b7b','#b48cff','#ff8f5a'];
+function initParidade(){
+  fsel($('#f-pa'),()=>S.par.a,v=>{S.par.a=v;save();renderParidade()});fsel($('#f-pb'),()=>S.par.b,v=>{S.par.b=v;save();renderParidade()});
+  $('#pd').value=S.par.dias;$('#pcmp').checked=S.par.cmp;
+  $('#pd').onchange=()=>{S.par.dias=+$('#pd').value;save();renderParidade()};$('#pcmp').onchange=()=>{S.par.cmp=$('#pcmp').checked;save();renderParidade()};renderParidade();
+}
+async function renderParidade(){
+  const p=S.par,el=$('#pch');el.textContent='Consultando…';
+  try{let series;
+    if(p.cmp){const pay=S.apay,ms=S.cmp.filter(c=>c!==pay);if(ms.length<2){el.innerHTML='<p class="note">Marque duas ou mais moedas na análise acima.</p>';return}
+      series=(await Promise.all(ms.map(async(m,i)=>{const {pts}=await priceSeries(m,pay,p.dias).catch(()=>({pts:[]}));return{name:m,color:PAL[i%PAL.length],pts:pts.map(q=>({t:q.t,c:q.c/pts[0].c*100}))}}))).filter(s=>s.pts.length)}
+    else{if(p.a===p.b){el.innerHTML='<p class="note">Escolha moedas diferentes.</p>';return}const {pts}=await priceSeries(p.a,p.b,p.dias);series=[{name:`${p.a}/${p.b}`,color:PAL[0],pts}]}
+    if(!series.length||series.some(s=>s.pts.length<2))throw 0;drawChart(el,series,p.cmp);
+  }catch{el.innerHTML='<p class="warn">Não foi possível obter os dados deste par nas fontes (Banco Central/BCE). Tente outro par ou período.</p>'}
+}
+function drawChart(el,series,norm){
+  const W=800,H=320,L=60,Rr=14,T=14,B=30,all=series.flatMap(s=>s.pts),ms=p=>+new Date(p.t),t0=Math.min(...all.map(ms)),t1=Math.max(...all.map(ms));
+  let mn=Math.min(...all.map(p=>p.c)),mx=Math.max(...all.map(p=>p.c));const pad=((mx-mn)||mx*.02)*.08;mn-=pad;mx+=pad;
+  const X=t=>L+(t-t0)/((t1-t0)||1)*(W-L-Rr),Y=v=>T+(1-(v-mn)/(mx-mn))*(H-T-B),dec=norm?1:mx<1?5:4,fd=t=>new Date(t).toISOString().slice(0,10).split('-').reverse().join('/');
+  const grid=[0,1,2,3,4].map(i=>{const v=mn+(mx-mn)*i/4,y=Y(v);return`<line x1="${L}" x2="${W-Rr}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end" fill="var(--mut)" font-size="11">${nf(v,dec)}</text>`}).join('');
+  const xl=[[t0,'start'],[(t0+t1)/2,'middle'],[t1,'end']].map(([t,a])=>`<text x="${X(t)}" y="${H-8}" text-anchor="${a}" fill="var(--mut)" font-size="11">${fd(t)}</text>`).join('');
+  const paths=series.map(s=>`<path d="${s.pts.map((p,i)=>`${i?'L':'M'}${X(ms(p)).toFixed(1)},${Y(p.c).toFixed(1)}`).join('')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round"/>`).join('');
+  const dots=series.map((s,i)=>`<circle id="cd${i}" r="4" fill="${s.color}" visibility="hidden"/>`).join('');
+  const sm=series.map(s=>{const a=s.pts[0].c,b=last(s.pts).c,v=(b/a-1)*100;return{...s,a,b,v,mn:Math.min(...s.pts.map(p=>p.c)),mx:Math.max(...s.pts.map(p=>p.c))}});
+  el.innerHTML=`<div class="chart"><svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Gráfico de paridade de moedas">${grid}${xl}${paths}<line id="cx" y1="${T}" y2="${H-B}" stroke="var(--mut)" stroke-dasharray="4 4" visibility="hidden"/>${dots}</svg><div class="ct" hidden></div></div>
+  <div class="leg">${sm.map(s=>norm?`<span><span style="color:${s.color}">●</span> ${fl(s.name)}<b>${s.name}</b> ${pc(s.v)}</span>`:`<span><b>${s.name}</b> atual <b>${nf(s.b,dec)}</b></span><span>mínima ${nf(s.mn,dec)}</span><span>máxima ${nf(s.mx,dec)}</span><span>no período <b class="${s.v>=0?'gt':'lt'}">${pc(s.v)}</b></span>`).join('')}</div>`;
+  const svg=$('svg',el),ct=$('.ct',el),cx=$('#cx',el),near=(pts,t)=>pts.reduce((b,p)=>Math.abs(ms(p)-t)<Math.abs(ms(b)-t)?p:b,pts[0]);
+  const out=()=>{cx.setAttribute('visibility','hidden');ct.hidden=true;series.forEach((_,i)=>$('#cd'+i,el).setAttribute('visibility','hidden'))};
+  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W;if(x<L||x>W-Rr)return out();const t=t0+(x-L)/(W-L-Rr)*(t1-t0);
+    cx.setAttribute('x1',x);cx.setAttribute('x2',x);cx.setAttribute('visibility','visible');
+    const rows=series.map((s,i)=>{const p=near(s.pts,t),c=$('#cd'+i,el);c.setAttribute('cx',X(ms(p)));c.setAttribute('cy',Y(p.c));c.setAttribute('visibility','visible');return`<span style="color:${s.color}">●</span> ${s.name}: <b>${nf(p.c,dec)}</b>`});
+    ct.innerHTML=`<small>${fd(t)}</small><br>${rows.join('<br>')}`;ct.hidden=false;ct.style.left=Math.max(4,Math.min(e.clientX-r.left+12,r.width-ct.offsetWidth-4))+'px'};
+  svg.onpointerleave=out;
+}
