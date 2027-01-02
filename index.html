@@ -8,23 +8,49 @@
 <body>
 <header><h1>Investimento em Moedas</h1><button id="theme" aria-label="Alternar tema claro/escuro" title="Alternar tema claro/escuro"><svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg><svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button></header>
 <main>
-<section id="resumo" class="stats" aria-label="Resumo"></section>
-<section class="sec"><h2>Registrar compra</h2>
-<div class="fgrid"><label>Moeda<select id="cm"></select></label><label>Data da compra<input id="cd" type="date"></label>
-<label>Cotação (R$ por unidade)<input id="cr" type="number" step="any" min="0"></label>
-<label>Taxa da Wise (R$)<input id="ct" type="number" step="any" min="0" value="0"></label><label>IOF (R$)<input id="ci" type="number" step="any" min="0" value="0"></label>
-<label>Valor pago em R$<input id="cT" type="number" step="any" min="0"></label><label>Quantidade recebida (moeda)<input id="cQ" type="number" step="any" min="0"></label></div>
-<p class="note">Preencha o valor em reais <b>ou</b> a quantidade: o outro campo é calculado. As taxas saem do valor antes da conversão, como na Wise. <span id="cn"></span></p>
-<p id="cp" class="note"></p><button id="cadd" class="pri">Adicionar compra</button></section>
-<section class="sec"><h2>Minhas compras</h2><div id="lotes" class="scroll"></div></section>
-<section class="sec"><h2>Posições</h2><div id="pos" class="scroll"></div></section>
-<section class="sec"><h2>Planejar venda</h2><div id="venda"></div><div id="alertas"></div></section>
-<section class="sec"><h2>Comparar moedas hoje</h2><div id="cmpsel" class="chips"></div>
-<div class="fgrid"><label>Valor em R$<input id="cv" type="number" min="1" value="1000"></label><label>Custo estimado da compra (%)<input id="cf" type="number" step="any" min="0" value="0.8"></label></div><div id="cmp" class="scroll"></div></section>
+<section class="main" aria-labelledby="t-conv"><h2 id="t-conv">Conversão</h2>
+
+<article class="sub" id="compra"><h3>Compra</h3>
+<div class="fr">
+<div class="fld"><span class="lbl">Moeda a comprar</span><div id="f-buy"></div></div>
+<label>Câmbio<input id="cb" type="number" step="any" min="0"></label>
+<div class="fld"><span class="lbl">Moeda de pgto</span><div id="f-pay"></div></div>
+<label><span id="lq">Quantidade</span><input id="cq" type="number" step="any" min="0"></label>
+<label><span id="lx">Taxa</span><input id="cx" type="number" step="any" min="0" value="0"></label>
+<label><span id="li">IOF</span><span class="pair"><input id="ci" type="number" step="any" min="0" value="0" aria-label="IOF em valor"><input id="cp" type="number" step="any" min="0" value="0" aria-label="IOF em porcentagem"><i>%</i></span></label>
+<label><span id="lt">Custo total</span><input id="cT" type="number" step="any" min="0"></label>
+<label>Data da compra<input id="cd" type="date"></label>
+</div>
+<p id="cmsg" class="note"></p><p id="chint" class="note"></p>
+<button id="cadd" class="pri">Registrar compra</button>
+<h4>Compras registradas</h4><div id="lotes" class="scroll"></div></article>
+
+<article class="sub" id="analise"><h3>Análises entre moedas</h3>
+<div class="fr">
+<label>Valor a investir<input id="av" type="number" min="1" step="any" value="1000"></label>
+<div class="fld"><span class="lbl">Moeda de pgto</span><div id="f-apay"></div></div>
+<label>Taxa de compra (%)<input id="at" type="number" step="any" min="0"></label><label>IOF de compra (%)<input id="ai" type="number" step="any" min="0"></label>
+<label>Taxa de venda (%)<input id="as" type="number" step="any" min="0"></label><label>IOF de venda (%)<input id="aj" type="number" step="any" min="0"></label></div>
+<div id="cmpsel" class="chips"></div><div id="cmp" class="scroll"></div></article>
+
+<article class="sub" id="venda"><h3>Venda</h3>
+<div id="vstats" class="stats"></div><div id="vpos" class="scroll"></div>
+<div class="fr">
+<div class="fld"><span class="lbl">Moeda a vender</span><div id="f-sell"></div></div>
+<label><span id="vlq">Quantidade</span><input id="vq" type="number" step="any" min="0"></label>
+<div class="fld"><span class="lbl">Moeda de recebimento</span><div id="f-rec"></div></div>
+<label>Câmbio<input id="vc" type="number" step="any" min="0"></label>
+<label><span id="vlx">Taxa</span><input id="vx" type="number" step="any" min="0" value="0"></label>
+<label><span id="vli">IOF</span><span class="pair"><input id="vi" type="number" step="any" min="0" value="0" aria-label="IOF em valor"><input id="vp" type="number" step="any" min="0" value="0" aria-label="IOF em porcentagem"><i>%</i></span></label>
+<label><span id="vll">Valor líquido a receber</span><input id="vl" type="number" readonly></label>
+<label>Meta de lucro (%)<input id="vg" type="number" step="any" value="10"></label>
+</div>
+<p id="vmsg" class="note"></p><div id="vout"></div><div id="alertas"></div></article>
+</section>
+
 <section class="sec"><h2>Dados e backup</h2><p class="note">Seus dados ficam só neste navegador. Exporte um arquivo para guardar ou levar a outro aparelho.</p>
-<div class="fgrid"><button id="bex">Exportar backup</button><label>Importar backup<input id="bim" type="file" accept=".json,application/json"></label></div>
-<p class="note"><a href="fase-2-graficos/">Gráficos e análise técnica (fase 2)</a></p></section>
-<p class="note">Ferramenta informativa. Cotações de referência não são preços executáveis; resultados são estimativas e não garantem ganhos. Taxas e IOF de exemplo devem ser ajustados.</p>
+<div class="fr"><button id="bex">Exportar backup</button><label>Importar backup<input id="bim" type="file" accept=".json,application/json"></label></div></section>
+<p class="note">Ferramenta informativa. Cotações de referência não são preços executáveis; resultados são estimativas e não garantem ganhos. Taxas e IOF iniciais são exemplos: ajuste aos valores reais.</p>
 </main>
 <footer id="tick" aria-label="Cotações do dia"></footer>
 <script type="module" src="assets/js/app.js"></script>

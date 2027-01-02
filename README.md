@@ -1,12 +1,9 @@
-# Investimento em Moedas (v1.0)
-Página única para registrar compras de moeda (Wise), acompanhar lucro ou perda, planejar vendas com meta de lucro e comparar moedas no dia.
-- **Compra:** digite o valor em reais ou a quantidade recebida; o outro campo é calculado. Taxa da Wise e IOF (em R$) saem do valor antes da conversão.
-- **Cotação da Wise:** digitada por você (na compra e, para o dia, na tabela de posições). O letreiro do rodapé mostra a referência do Banco Central, não a Wise.
-- **Venda:** pela cotação de hoje ou ao atingir uma meta (%) de lucro, com aviso (só com a página aberta). Vendas registradas atualizam o saldo e o resultado realizado.
-- **Comparar:** quanto cada moeda entrega por real, variações e posição nos últimos 12 meses.
-- **Taxas de venda, IOF e custo de compra iniciais são exemplos**: ajuste aos valores reais.
-- **Fase 2:** gráficos, padrões, radar e relatórios continuam em `fase-2-graficos/` (versão 0.5).
+# Investimento em Moedas (v2)
+Quadro principal **Conversão** com três subquadros:
+- **Compra:** Moeda a comprar (sigla + minibandeira) → Câmbio (automático, editável) → Moeda de pgto → Quantidade → Taxa → IOF → Custo total → Data. Digite a quantidade **ou** o custo total; o outro é calculado. Taxa e IOF são na moeda de pagamento (IOF em valor ou %).
+- **Análises entre moedas:** compara várias moedas na sua moeda de pagamento: câmbio, quanto recebe, variações, posição em 12 meses e quantas janelas de ~1 mês superaram o custo de ida e volta.
+- **Venda:** posições, lucro/perda (verde/vermelho claro), venda ao câmbio atual ou meta de lucro (%), com aviso e registro da venda.
+Cotação de referência: Banco Central (PTAX) e BCE (Frankfurter). A cotação da Wise é digitada por você. **Taxas e IOF padrão são exemplos**: confirme os valores vigentes.
+As minibandeiras vêm do flagcdn.com (precisam de internet); sem elas, aparece só a sigla.
 ## Rodar e publicar
-`npm test` (Node 18+); `python3 -m http.server 8000` e abra http://localhost:8000. No GitHub Pages: envie esta pasta inteira para um repositório e ative Pages em Settings → Pages (branch main, pasta root).
-## Fase 2 (gráficos)
-Coloque a pasta da versão 0.5 (gráficos, padrões, radar, relatórios) dentro de `fase-2-graficos/` para o link no fim da página funcionar.
+`npm test` (Node 18+) e `python3 -m http.server 8000`. No GitHub Pages: substitua TODOS os arquivos do repositório por esta pasta (o `index.html` na raiz) e abra com Ctrl+F5.
