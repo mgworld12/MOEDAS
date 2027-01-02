@@ -1,117 +1,164 @@
-import {CURRENCIES,SYM,badge} from './config.js';
+import {CURRENCIES,fl} from './config.js';
 import {kvGet,kvSet} from './storage.js';
 import {getSeries} from './sources.js';
-import {lot,totalFromReceive,positions,saleNet,targetRate,hits,parseBackup} from './core.js';
-const $=(s,r=document)=>r.querySelector(s),last=a=>a[a.length-1],ALL=Object.keys(CURRENCIES).filter(c=>c!=='BRL');
+import {cost,qtyFromTotal,sale,saleRateFor,iofDefault,ratio,breakEven,winRate,positions,hits,parseBackup} from './core.js';
+const $=(s,r=document)=>r.querySelector(s),last=a=>a[a.length-1],num=s=>{const x=parseFloat($(s).value);return Number.isFinite(x)?x:NaN};
 const nf=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
 const R=n=>'R$ '+nf(n,2),pc=n=>Number.isFinite(n)?(n>0?'+':'')+nf(n,2)+'%':'—',day=()=>new Date().toISOString().slice(0,10),dt=d=>d.split('-').reverse().join('/');
-const opt=(a,s)=>a.map(c=>`<option value="${c}"${c===s?' selected':''}>${SYM[c]} ${c} — ${CURRENCIES[c]}</option>`).join('');
-let S={lots:[],vendas:[],hoje:{},venda:{fee:.6,iof:.38},compra:{fee:.8},cmp:['USD','EUR','GBP'],alertas:[],theme:'dark'};
-const save=()=>kvSet('v1',S),refs={};
-async function ref(m){if(refs[m]&&Date.now()-refs[m].at<3e5)return refs[m];try{const r=await getSeries(m,'BRL',10),p=last(r.points);return refs[m]={v:p.c,t:p.t,stale:r.stale,at:Date.now()}}catch{return refs[m]={v:null,at:Date.now()}}}
-const rate=m=>S.hoje[m]?.v??refs[m]?.v;
+let S={lots:[],vendas:[],hoje:{},alertas:[],extra:[],cmp:['USD','EUR','GBP'],apay:'BRL',theme:'dark',cfg:{iofCompra:3.5,iofVenda:.38,aTaxa:.8,aIof:3.5,aVTaxa:.6,aVIof:.38}};
+const save=()=>kvSet('v2',S),refs={};
+async function ref(m){if(refs[m]&&Date.now()-refs[m].at<3e5)return refs[m];try{const r=await getSeries(m,'BRL',10),p=last(r.points);return refs[m]={v:p.c,t:p.t,at:Date.now()}}catch{return refs[m]={v:null,at:Date.now()}}}
+const bc=async m=>m==='BRL'?1:(await ref(m)).v,toBRL=async m=>m==='BRL'?1:(S.hoje[m]?.v??(await ref(m)).v);
+const codes=()=>[...new Set(['BRL','EUR','GBP','USD',...Object.keys(CURRENCIES),...S.extra])];
 const theme=()=>{document.documentElement.dataset.theme=S.theme};
 function notify(msg){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.setAttribute('role','alert');document.body.append(t)}
   const r=document.createElement('div'),s=document.createElement('span'),b=document.createElement('button');s.textContent=msg;b.textContent='Fechar';b.onclick=()=>r.remove();r.append(s,b);t.append(r);
   if('Notification' in window&&Notification.permission==='granted')try{new Notification('Investimento em Moedas',{body:msg})}catch{}}
 
-/* ---------- compra ---------- */
-const F={m:$('#cm'),d:$('#cd'),r:$('#cr'),t:$('#ct'),i:$('#ci'),T:$('#cT'),Q:$('#cQ')},n=e=>parseFloat(e.value);let edited='T',manual=false;
-function calc(){
-  const r=n(F.r),t=n(F.t)||0,i=n(F.i)||0;if(!(r>0)){$('#cp').textContent='';return}
-  if(edited==='T'){const T=n(F.T);F.Q.value=T>0?+((T-t-i)/r).toFixed(6):''}else{const Q=n(F.Q);F.T.value=Q>0?+totalFromReceive(Q,r,t,i).toFixed(2):''}
-  const T=n(F.T),Q=n(F.Q);$('#cp').innerHTML=T>0&&Q>0?`Você recebe <b>${nf(Q,4)} ${F.m.value}</b> (bruto ${nf(T/r,4)} − taxas ${nf((t+i)/r,4)}). Custo médio com taxas: <b>${R(T/Q)}</b> por unidade.`:'';
+/* seletor de moeda: sigla + minibandeira */
+function fsel(host,get,set,only){
+  host.classList.add('fs');
+  const draw=()=>{const v=get();
+    host.innerHTML=`<button type="button" class="fsb" aria-haspopup="listbox">${fl(v)}<b>${v||'—'}</b> ▾</button><ul class="fsl" role="listbox" hidden>${(only?only():codes()).map(c=>`<li><button type="button" data-v="${c}">${fl(c)}<b>${c}</b> <small>${CURRENCIES[c]||''}</small></button></li>`).join('')}${only?'':'<li><button type="button" data-o="1">＋ Outra moeda…</button></li>'}</ul>`;
+    const ul=$('.fsl',host);$('.fsb',host).onclick=e=>{e.stopPropagation();document.querySelectorAll('.fsl').forEach(u=>u!==ul&&(u.hidden=true));ul.hidden=!ul.hidden};
+    ul.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{ul.hidden=true;set(b.dataset.v);draw()});
+    const o=$('[data-o]',ul);if(o)o.onclick=()=>{ul.hidden=true;const c=(prompt('Sigla da moeda (3 letras), por exemplo NZD:')||'').trim().toUpperCase();if(/^[A-Z]{3}$/.test(c)){if(!CURRENCIES[c]&&!S.extra.includes(c))S.extra.push(c);save();set(c);draw()}}};
+  draw();return draw;
 }
-async function fillRate(){
-  if(manual)return;const m=F.m.value,d=F.d.value;$('#cn').textContent='';F.r.value='';
-  try{let v,when;if(!d||d>=day()){const x=await ref(m);v=x.v;when=x.t}else{const s=await getSeries(m,'BRL',400),q=s.points.filter(p=>p.t<=d);const p=q.length?last(q):s.points[0];v=p.c;when=p.t}
-    if(v>0){F.r.value=+v.toFixed(5);$('#cn').textContent=`Cotação de referência do Banco Central (${dt(when)}). Troque pela cotação da Wise.`}else throw 0}catch{$('#cn').textContent='Sem cotação de referência para esta moeda: informe a cotação da Wise.'}
-  calc();
+addEventListener('click',()=>document.querySelectorAll('.fsl').forEach(u=>u.hidden=true));
+
+/* ---------- Compra ---------- */
+const st={buy:'USD',pay:'BRL'};let manualC=false,iofMan=false,edited='Q';
+function onPair(){
+  manualC=false;iofMan=false;const p=iofDefault(st.buy,st.pay,S.cfg);$('#cp').value=p;
+  $('#lq').textContent=`Quantidade (${st.buy})`;$('#lx').textContent=`Taxa (${st.pay})`;$('#li').textContent=`IOF (${st.pay} | %)`;$('#lt').textContent=`Custo total (${st.pay})`;
+  $('#chint').textContent=st.buy===st.pay?'':p?`IOF sugerido de ${p}% para esta operação (valor de exemplo: confirme o vigente e ajuste).`:'IOF não se aplica por padrão entre estas moedas; preencha se houver.';
+  fillCambio();
 }
-F.T.oninput=()=>{edited='T';calc()};F.Q.oninput=()=>{edited='Q';calc()};F.t.oninput=F.i.oninput=calc;F.r.oninput=()=>{manual=true;calc()};
-F.m.onchange=F.d.onchange=()=>{manual=false;fillRate()};
-$('#cadd').onclick=()=>{
-  const l={id:Date.now(),date:F.d.value,moeda:F.m.value,rate:n(F.r),total:n(F.T),taxa:n(F.t)||0,iof:n(F.i)||0};
-  if(!(l.date&&l.rate>0&&l.total>0&&l.taxa>=0&&l.iof>=0&&l.taxa+l.iof<l.total))return alert('Confira data, cotação, valor e taxas (as taxas precisam ser menores que o valor pago).');
-  S.lots.push(l);save();F.T.value=F.Q.value='';$('#cp').textContent='';renderAll();
+async function fillCambio(){
+  const el=$('#cb'),m=$('#cmsg');if(st.buy===st.pay){m.textContent='Escolha moedas diferentes.';el.value='';return}
+  m.textContent='';if(manualC)return;
+  const [a,b]=await Promise.all([toBRL(st.buy),toBRL(st.pay)]);
+  if(a>0&&b>0){el.value=+(a/b).toFixed(6);m.textContent=`Câmbio de referência: 1 ${st.buy} = ${nf(a/b,4)} ${st.pay} (Banco Central/BCE). Troque pelo câmbio que você realmente obteve.`}
+  else{el.value='';m.textContent='Sem cotação de referência para esta moeda: informe o câmbio.'}
+  calcCompra();
+}
+function calcCompra(){
+  const c=num('#cb'),x=num('#cx')||0,p=num('#cp')||0,iv=iofMan?num('#ci')||0:null;if(!(c>0))return;
+  let r;
+  if(edited==='Q'){const q=num('#cq');if(!(q>0)){$('#cT').value='';return}r=cost({qtd:q,cambio:c,taxa:x,iofPct:p,iofVal:iv});$('#cT').value=+r.total.toFixed(2)}
+  else{const T=num('#cT');if(!(T>0))return;r=qtyFromTotal({total:T,cambio:c,taxa:x,iofPct:p,iofVal:iv});$('#cq').value=+r.qtd.toFixed(6);r.total=T}
+  $('#ci').value=+r.iof.toFixed(2);if(iofMan&&r.base>0)$('#cp').value=+(r.iof/r.base*100).toFixed(4);
+  const q=num('#cq');$('#chint').textContent=q>0?`Custo por unidade com taxas: ${nf(r.total/q,4)} ${st.pay}.`:'';
+}
+$('#cb').oninput=()=>{manualC=true;calcCompra()};$('#cq').oninput=()=>{edited='Q';calcCompra()};$('#cT').oninput=()=>{edited='T';calcCompra()};
+$('#cx').oninput=calcCompra;$('#ci').oninput=()=>{iofMan=true;calcCompra()};$('#cp').oninput=()=>{iofMan=false;calcCompra()};
+$('#cadd').onclick=async()=>{
+  const c=num('#cb'),q=num('#cq'),T=num('#cT'),d=$('#cd').value;
+  if(st.buy===st.pay||!(c>0&&q>0&&T>0&&d))return alert('Confira moedas, câmbio, quantidade e data.');
+  const pb=await toBRL(st.pay);if(!(pb>0))return alert(`Sem cotação de ${st.pay} em reais para calcular o custo em R$. Use o Real como moeda de pagamento.`);
+  S.lots.push({id:Date.now(),date:d,moeda:st.buy,pag:st.pay,cambio:c,qtd:q,taxa:num('#cx')||0,iof:num('#ci')||0,total:T,brl:T*pb});save();
+  $('#cq').value=$('#cT').value='';$('#chint').textContent='';renderAll();
 };
-
-/* ---------- carteira ---------- */
-async function renderCarteira(){
-  await Promise.all([...new Set(S.lots.map(l=>l.moeda))].map(ref));
-  const P=positions(S.lots,S.vendas),open=P.filter(p=>p.units>1e-9);let cost=0,val=0,miss=false;
-  for(const p of open){cost+=p.cost;const r=rate(p.moeda);r>0?val+=saleNet(p.units,r,S.venda):miss=true}
-  const real=P.reduce((s,p)=>s+p.real,0),pl=val-cost,has=open.length&&!miss;
-  $('#resumo').innerHTML=`<div class="stat"><span>Investido (posições abertas)</span><b>${R(cost)}</b></div><div class="stat"><span>Valor atual líquido</span><b>${has?R(val):'—'}</b></div>
-  <div class="stat ${has?pl>=0?'gain':'loss':''}"><span>${has&&pl<0?'Perda':'Lucro'} em aberto</span><b>${has?R(Math.abs(pl)):'—'} <small>${has?pc(pl/cost*100):''}</small></b></div><div class="stat ${real>0?'gain':real<0?'loss':''}"><span>Resultado realizado</span><b>${R(real)}</b></div>`;
-  $('#lotes').innerHTML=S.lots.length?`<table><tr><th>Data</th><th>Moeda</th><th>Cotação</th><th>Valor em R$</th><th>Equivale a</th><th>Taxas</th><th>Valor final</th><th>Custo médio</th><th>Resultado hoje</th><th></th></tr>${[...S.lots].sort((a,b)=>a.date<b.date?1:-1).map(l=>{const c=lot(l),r=rate(l.moeda),pl=r>0?saleNet(c.final,r,S.venda)-l.total:null;
-    return`<tr><td>${dt(l.date)}</td><td>${badge(l.moeda)}${l.moeda}</td><td>${nf(l.rate,4)}</td><td>${R(l.total)}</td><td>${nf(c.gross,4)}</td><td>${R(c.fees)}<br><small>${nf(c.feesFx,4)} ${l.moeda}</small></td><td><b>${nf(c.final,4)} ${l.moeda}</b></td><td>${R(c.avg)}</td><td class="${pl==null?'':pl>=0?'gain':'loss'}">${pl==null?'—':`${pl>=0?'Lucro':'Perda'} ${R(Math.abs(pl))} (${pc(pl/l.total*100)})`}</td><td><button data-del="${l.id}" aria-label="Excluir compra">✕</button></td></tr>`}).join('')}</table><p class="note">O resultado de cada compra é como se ela fosse vendida hoje, já com os custos de venda.</p>`:'<p class="note">Nenhuma compra registrada.</p>';
-  $('#pos').innerHTML=open.length?`<table><tr><th>Moeda</th><th>Saldo</th><th>Custo médio (com taxas)</th><th>Cotação usada</th><th>Valor líquido</th><th>Resultado</th></tr>${open.map(p=>{const r=rate(p.moeda),v=r>0?saleNet(p.units,r,S.venda):null,pl=v==null?null:v-p.cost;
-    return`<tr><td>${badge(p.moeda)}${p.moeda}</td><td>${nf(p.units,4)}</td><td>${R(p.avg)}</td><td><input class="mini" type="number" step="any" data-h="${p.moeda}" value="${r>0?+r.toFixed(5):''}" aria-label="Cotação de ${p.moeda}"><br><small>${S.hoje[p.moeda]?'digitada (Wise)':'referência BC'}</small></td><td>${v==null?'—':R(v)}</td><td class="${pl==null?'':pl>=0?'gain':'loss'}">${pl==null?'—':`${pl>=0?'Lucro':'Perda'} ${R(Math.abs(pl))} (${pc(pl/p.cost*100)})`}</td></tr>`}).join('')}</table><p class="note">Digite a cotação da Wise de hoje para usar o valor real; apague o campo para voltar à referência do Banco Central.</p>`:'<p class="note">Sem posições abertas.</p>';
+function renderLotes(){
+  $('#lotes').innerHTML=S.lots.length?`<table><tr><th>Data</th><th>Comprou</th><th>Câmbio</th><th>Pagou com</th><th>Taxa</th><th>IOF</th><th>Custo total</th><th>Custo em R$</th><th>R$ por unidade</th><th></th></tr>${[...S.lots].sort((a,b)=>a.date<b.date?1:-1).map(l=>`<tr><td>${dt(l.date)}</td><td>${fl(l.moeda)}<b>${nf(l.qtd,4)} ${l.moeda}</b></td><td>${nf(l.cambio,4)}</td><td>${fl(l.pag)}${l.pag}</td><td>${nf(l.taxa)}</td><td>${nf(l.iof)}</td><td>${nf(l.total)} ${l.pag}</td><td>${R(l.brl)}</td><td>${R(l.brl/l.qtd)}</td><td><button data-del="${l.id}" aria-label="Excluir compra">✕</button></td></tr>`).join('')}</table>`:'<p class="note">Nenhuma compra registrada.</p>';
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(confirm('Excluir esta compra?')){S.lots=S.lots.filter(l=>l.id!=b.dataset.del);save();renderAll()}});
-  document.querySelectorAll('[data-h]').forEach(i=>i.onchange=()=>{const v=parseFloat(i.value);v>0?S.hoje[i.dataset.h]={v,t:Date.now()}:delete S.hoje[i.dataset.h];save();renderAll()});
 }
 
-/* ---------- venda ---------- */
-async function renderVenda(){
-  const open=positions(S.lots,S.vendas).filter(p=>p.units>1e-9),box=$('#venda');
-  if(!open.length){box.innerHTML='<p class="note">Registre uma compra para planejar a venda.</p>';return}
-  const m=open.some(p=>p.moeda===S.vm)?S.vm:open[0].moeda,p=open.find(x=>x.moeda===m);await ref(m);
-  const r=rate(m),q=Math.min(Math.max(S.vq??p.units,0),p.units),g=S.meta??10,cost=q*p.avg,ok=r>0&&q>0;
-  const net=ok?saleNet(q,r,S.venda):null,pl=ok?net-cost:null,tr=ok?targetRate(cost,q,g,S.venda):null,dist=ok?(tr/r-1)*100:null;
-  box.innerHTML=`<div class="fgrid"><label>Moeda<select id="vm">${opt(open.map(x=>x.moeda),m)}</select></label><label>Quantidade a vender<input id="vq" type="number" step="any" value="${+q.toFixed(6)}"></label>
-  <label>Meta de lucro (%)<input id="vg" type="number" step="any" value="${g}"></label><label>Taxa Wise na venda (%)<input id="vf" type="number" step="any" min="0" value="${S.venda.fee}"></label><label>IOF na venda (%)<input id="vi" type="number" step="any" min="0" value="${S.venda.iof}"></label></div>
-  <p class="note">Saldo ${nf(p.units,4)} ${m} · custo médio com taxas ${R(p.avg)} · cotação usada ${ok?R(r):'—'} (${S.hoje[m]?'digitada':'referência BC'}). As taxas de venda são exemplos: ajuste.</p>
-  ${ok?`<div class="two"><div class="box ${pl>=0?'gain':'loss'}"><h3>Vender hoje</h3><p>Você recebe <b class="big">${R(net)}</b><br>Custo ${R(cost)}<br><b>${pl>=0?'Lucro':'Perda'} ${R(Math.abs(pl))} (${pc(pl/cost*100)})</b></p></div>
-  <div class="box"><h3>Vender ao atingir ${nf(g,2)}% de lucro</h3><p>Cotação necessária <b class="big">${R(tr)}</b><br>${dist<=0?'Meta já atingida na cotação de hoje.':`Faltam ${pc(dist)} em relação à cotação usada.`}<br>Recebe ${R(cost*(1+g/100))}</p></div></div>
-  <button id="vsell">Registrar venda de hoje</button> <button id="valert">Avisar quando atingir a meta</button>`:'<p class="warn">Informe a cotação de hoje na tabela de posições para calcular.</p>'}`;
-  const upd=()=>{save();renderAll()};
-  $('#vm').onchange=e=>{S.vm=e.target.value;S.vq=undefined;save();renderVenda()};$('#vq').onchange=e=>{S.vq=parseFloat(e.target.value);upd()};
-  $('#vg').onchange=e=>{S.meta=parseFloat(e.target.value)||10;upd()};$('#vf').onchange=e=>{S.venda.fee=Math.max(0,parseFloat(e.target.value)||0);upd()};$('#vi').onchange=e=>{S.venda.iof=Math.max(0,parseFloat(e.target.value)||0);upd()};
-  if(ok){$('#vsell').onclick=()=>{if(!confirm(`Registrar a venda de ${nf(q,4)} ${m} por ${R(net)}?`))return;S.vendas.push({id:Date.now(),date:day(),moeda:m,qtd:q,rate:r,recebido:net});S.vq=undefined;upd()};
-    $('#valert').onclick=async()=>{S.alertas.push({id:Date.now(),moeda:m,alvo:+tr.toFixed(6),desc:`meta de ${g}%`,ativo:true});save();if('Notification' in window&&Notification.permission==='default')try{await Notification.requestPermission()}catch{}renderAlertas();checkAlertas()}}
+/* ---------- Análises entre moedas ---------- */
+const anaDefaults=()=>{S.cfg.aIof=S.apay==='BRL'?S.cfg.iofCompra:0;S.cfg.aVIof=S.apay==='BRL'?S.cfg.iofVenda:0};
+function anaFields(){$('#at').value=S.cfg.aTaxa;$('#ai').value=S.cfg.aIof;$('#as').value=S.cfg.aVTaxa;$('#aj').value=S.cfg.aVIof}
+function chips(){
+  $('#cmpsel').innerHTML=codes().filter(c=>c!==S.apay).map(c=>`<label><input type="checkbox" data-c="${c}" ${S.cmp.includes(c)?'checked':''}>${fl(c)}${c}</label>`).join('');
+  document.querySelectorAll('[data-c]').forEach(c=>c.onchange=()=>{S.cmp=[...document.querySelectorAll('[data-c]:checked')].map(x=>x.dataset.c);save();renderAnalise()});
 }
+async function priceSeries(m,pay){
+  const g=async c=>(await getSeries(c,'BRL',365));
+  if(pay==='BRL'){const r=await g(m);return{pts:r.points.map(p=>({t:p.t,c:p.c})),agg:r.agg}}
+  const P=await g(pay),pp=P.points.map(p=>({t:p.t,c:p.c}));
+  if(m==='BRL')return{pts:pp.map(p=>({t:p.t,c:1/p.c})),agg:P.agg};
+  const r=await g(m);return{pts:ratio(r.points.map(p=>({t:p.t,c:p.c})),pp),agg:r.agg||P.agg};
+}
+async function renderAnalise(){
+  const V=num('#av')||1000,tp=num('#at')||0,ip=num('#ai')||0,sp=num('#as')||0,sip=num('#aj')||0,pay=S.apay,box=$('#cmp'),list=S.cmp.filter(c=>c!==pay);
+  Object.assign(S.cfg,{aTaxa:tp,aIof:ip,aVTaxa:sp,aVIof:sip});save();
+  if(list.length<2){box.innerHTML='<p class="note">Marque duas ou mais moedas para comparar.</p>';return}
+  box.textContent='Consultando…';const be=breakEven(tp,ip,sp,sip);
+  const rows=await Promise.all(list.map(async m=>{try{const {pts,agg}=await priceSeries(m,pay),c=pts.map(p=>p.c),k=c.length;if(k<30)throw 0;const x=last(c),ok=!agg&&k>=100;
+    return{m,x,get:V/(1+(tp+ip)/100)/x,d1:(x/c[k-2]-1)*100,d22:(x/c[Math.max(0,k-23)]-1)*100,cheap:ok?c.filter(v=>v>x).length/k*100:null,win:ok?winRate(c,22,be):null}}catch{return{m,err:1}}}));
+  const best=rows.filter(r=>r.win!=null).sort((a,b)=>b.win-a.win||b.cheap-a.cheap)[0]?.m;
+  box.innerHTML=`<p>Custo de compra ${nf(tp+ip,2)}% + custo de venda ${nf(sp+sip,2)}%: a cotação precisa subir cerca de <b>${nf(be,2)}%</b> para empatar na ida e na volta.</p>
+  <table><tr><th>Moeda</th><th>Câmbio (${pay})</th><th>Recebe por ${nf(V)} ${pay}</th><th>Dia</th><th>~1 mês</th><th>Últimos 12 meses</th><th>Janelas de 1 mês acima do custo</th></tr>${rows.map(r=>r.err?`<tr><td>${fl(r.m)}<b>${r.m}</b></td><td colspan="6" class="note">Sem dados nas fontes para este par</td></tr>`:`<tr><td>${fl(r.m)}<b>${r.m}</b>${r.m===best?' <b class="gain" style="padding:2px 8px;border-radius:10px">melhor no histórico</b>':''}</td><td>${nf(r.x,4)}</td><td><b>${nf(r.get,4)} ${r.m}</b></td><td>${pc(r.d1)}</td><td>${pc(r.d22)}</td><td>${r.cheap==null?'—':`${nf(r.cheap,0)}% dos dias foram mais caros`}</td><td>${r.win==null?'—':`${nf(r.win*100,0)}%`}</td></tr>`).join('')}</table>
+  <p class="note">A última coluna mostra em quantas janelas de ~1 mês dos últimos 12 meses a moeda subiu mais que o custo total de ida e volta. É uma leitura do passado, não uma previsão, e não considera spread do câmbio. Comparar o preço nominal entre moedas não diz qual vale mais a pena.</p>`;
+}
+['#av','#at','#ai','#as','#aj'].forEach(i=>$(i).onchange=renderAnalise);
+
+/* ---------- Venda ---------- */
+let POS=[];const vs={sell:null,rec:'BRL'};let vManC=false,vIofMan=false,drawSell=()=>{};
+async function renderVenda(){
+  await Promise.all([...new Set(S.lots.map(l=>l.moeda))].map(ref));
+  const P=positions(S.lots,S.vendas);POS=P.filter(p=>p.units>1e-9);
+  const fee=(S.cfg.aVTaxa+S.cfg.iofVenda)/100,rows=await Promise.all(POS.map(async p=>({p,r:await toBRL(p.moeda)})));let cst=0,val=0,miss=false;
+  for(const {p,r} of rows){cst+=p.cost;r>0?val+=p.units*r*(1-fee):miss=true}
+  const real=P.reduce((s,p)=>s+p.real,0),pl=val-cst,has=POS.length&&!miss;
+  $('#vstats').innerHTML=`<div class="stat"><span>Investido (posições abertas)</span><b>${R(cst)}</b></div><div class="stat"><span>Valor atual estimado (líquido)</span><b>${has?R(val):'—'}</b></div><div class="stat ${has?pl>=0?'gain':'loss':''}"><span>${has&&pl<0?'Perda':'Lucro'} em aberto</span><b>${has?R(Math.abs(pl)):'—'} <small>${has?pc(pl/cst*100):''}</small></b></div><div class="stat ${real>0?'gain':real<0?'loss':''}"><span>Resultado realizado</span><b>${R(real)}</b></div>`;
+  $('#vpos').innerHTML=POS.length?`<table><tr><th>Moeda</th><th>Saldo</th><th>Custo médio (R$)</th><th>Cotação em R$</th><th>Valor líquido</th><th>Resultado</th></tr>${rows.map(({p,r})=>{const v=r>0?p.units*r*(1-fee):null,x=v==null?null:v-p.cost;return`<tr><td>${fl(p.moeda)}<b>${p.moeda}</b></td><td>${nf(p.units,4)}</td><td>${R(p.avg)}</td><td><input class="mini" type="number" step="any" data-h="${p.moeda}" value="${r>0?+r.toFixed(5):''}" aria-label="Cotação de ${p.moeda} em reais"><br><small>${S.hoje[p.moeda]?'digitada (Wise)':'referência BC'}</small></td><td>${v==null?'—':R(v)}</td><td class="${x==null?'':x>=0?'gain':'loss'}">${x==null?'—':`${x>=0?'Lucro':'Perda'} ${R(Math.abs(x))} (${pc(x/p.cost*100)})`}</td></tr>`}).join('')}</table><p class="note">O valor líquido desconta custos de venda estimados (${nf(S.cfg.aVTaxa+S.cfg.iofVenda,2)}%). Digite a cotação da Wise para usar o valor real; apague para voltar à referência.</p>`:'<p class="note">Sem posições abertas: registre uma compra.</p>';
+  document.querySelectorAll('[data-h]').forEach(i=>i.onchange=()=>{const v=parseFloat(i.value);v>0?S.hoje[i.dataset.h]={v,t:Date.now()}:delete S.hoje[i.dataset.h];save();vManC=false;renderAll();renderTick()});
+  const was=vs.sell;if(!POS.some(p=>p.moeda===vs.sell))vs.sell=POS[0]?.moeda||null;drawSell();
+  if(vs.sell!==was||!$('#vq').value)onSellPair();else calcVenda();
+}
+function onSellPair(){
+  vManC=false;vIofMan=false;const p=POS.find(x=>x.moeda===vs.sell);$('#vp').value=vs.rec==='BRL'?S.cfg.iofVenda:0;
+  $('#vq').value=p?+p.units.toFixed(6):'';$('#vlq').textContent=`Quantidade (${vs.sell||'—'})`;$('#vlx').textContent=`Taxa (${vs.rec})`;$('#vli').textContent=`IOF (${vs.rec} | %)`;$('#vll').textContent=`Valor líquido a receber (${vs.rec})`;
+  fillVCambio();
+}
+async function fillVCambio(){
+  if(!vs.sell){$('#vc').value='';calcVenda();return}
+  if(vs.sell===vs.rec){$('#vmsg').textContent='Escolha moedas diferentes.';return}
+  if(!vManC){const [a,b]=await Promise.all([toBRL(vs.sell),toBRL(vs.rec)]);if(a>0&&b>0){$('#vc').value=+(a/b).toFixed(6);$('#vmsg').textContent=`Câmbio de referência: 1 ${vs.sell} = ${nf(a/b,4)} ${vs.rec}. Troque pelo câmbio real da venda.`}else{$('#vc').value='';$('#vmsg').textContent='Sem cotação de referência: informe o câmbio.'}}
+  calcVenda();
+}
+async function calcVenda(){
+  const out=$('#vout'),pos=POS.find(p=>p.moeda===vs.sell),q=num('#vq'),c=num('#vc'),x=num('#vx')||0,ip=num('#vp')||0,g=num('#vg')||0;
+  if(!pos||!(q>0&&c>0)){out.innerHTML='';$('#vl').value='';return}
+  if(q>pos.units+1e-9){out.innerHTML=`<p class="warn">Você tem só ${nf(pos.units,4)} ${pos.moeda}.</p>`;return}
+  const r=sale({qtd:q,cambio:c,taxa:x,iofPct:ip,iofVal:vIofMan?num('#vi')||0:null});$('#vi').value=+r.iof.toFixed(2);if(vIofMan&&r.base>0)$('#vp').value=+(r.iof/r.base*100).toFixed(4);$('#vl').value=+r.liquido.toFixed(2);
+  const tb=await toBRL(vs.rec);if(!(tb>0)){out.innerHTML='<p class="warn">Sem cotação da moeda de recebimento em reais para medir o lucro.</p>';return}
+  const cst=q*pos.avg,brl=r.liquido*tb,pl=brl-cst,need=saleRateFor({liquido:cst*(1+g/100)/tb,qtd:q,taxa:x,iofPct:ip,iofVal:vIofMan?num('#vi')||0:null}),dist=(need/c-1)*100;
+  out.innerHTML=`<div class="two"><div class="box ${pl>=0?'gain':'loss'}"><h4>Vender agora a este câmbio</h4><p>Você recebe <b class="big">${nf(r.liquido)} ${vs.rec}</b> (${R(brl)})<br>Custo das moedas: ${R(cst)}<br><b>${pl>=0?'Lucro':'Perda'} de ${R(Math.abs(pl))} (${pc(pl/cst*100)})</b></p></div>
+  <div class="box"><h4>Meta de ${nf(g,2)}% de lucro</h4><p>Câmbio necessário <b class="big">${nf(need,4)}</b> ${vs.rec} por ${vs.sell}<br>${dist<=0?'Meta já atingida no câmbio atual.':`Faltam ${pc(dist)} em relação ao câmbio atual.`}</p></div></div>
+  <button id="vsell">Registrar esta venda</button> <button id="valert">Avisar quando atingir a meta</button>`;
+  $('#vsell').onclick=()=>{if(!confirm(`Registrar a venda de ${nf(q,4)} ${vs.sell} por ${nf(r.liquido)} ${vs.rec}?`))return;S.vendas.push({id:Date.now(),date:day(),moeda:vs.sell,rec:vs.rec,cambio:c,qtd:q,taxa:x,iof:r.iof,liquido:r.liquido,brl});vs.sell=null;save();$('#vq').value='';renderAll()};
+  $('#valert').onclick=async()=>{S.alertas.push({id:Date.now(),moeda:vs.sell,rec:vs.rec,alvo:+need.toFixed(6),desc:`meta de ${nf(g,2)}%`,ativo:true});save();if('Notification' in window&&Notification.permission==='default')try{await Notification.requestPermission()}catch{}renderAlertas();checkAlertas()};
+}
+$('#vq').oninput=calcVenda;$('#vx').oninput=calcVenda;$('#vg').oninput=calcVenda;$('#vc').oninput=()=>{vManC=true;calcVenda()};
+$('#vi').oninput=()=>{vIofMan=true;calcVenda()};$('#vp').oninput=()=>{vIofMan=false;calcVenda()};
 function renderAlertas(){
-  $('#alertas').innerHTML=S.alertas.length?`<h3>Avisos de meta</h3><table><tr><th>Moeda</th><th>Avisar em</th><th>Motivo</th><th>Estado</th><th></th></tr>${S.alertas.map(a=>`<tr><td>${badge(a.moeda)}${a.moeda}</td><td>${R(a.alvo)}</td><td>${a.desc}</td><td>${a.ativo?'Ativo':'Atingido'}</td><td><button data-ad="${a.id}">Excluir</button></td></tr>`).join('')}</table><p class="note">O app confere a cada 5 minutos com a cotação de referência do Banco Central, e só com a página aberta.</p>`:'';
+  $('#alertas').innerHTML=S.alertas.length?`<h4>Avisos de meta</h4><table><tr><th>Par</th><th>Avisar quando chegar a</th><th>Motivo</th><th>Estado</th><th></th></tr>${S.alertas.map(a=>`<tr><td>${fl(a.moeda)}${a.moeda} → ${a.rec}</td><td>${nf(a.alvo,4)}</td><td>${a.desc}</td><td>${a.ativo?'Ativo':'Atingido'}</td><td><button data-ad="${a.id}">Excluir</button></td></tr>`).join('')}</table><p class="note">Conferido a cada 5 minutos com a referência do Banco Central, só com a página aberta.</p>`:'';
   document.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>{S.alertas=S.alertas.filter(a=>a.id!=b.dataset.ad);save();renderAlertas()});
 }
 async function checkAlertas(){
-  for(const m of new Set(S.alertas.filter(a=>a.ativo).map(a=>a.moeda))){const x=await ref(m);if(!(x.v>0))continue;
-    for(const a of hits(S.alertas,m,x.v)){a.ativo=false;notify(`${m} chegou a ${R(x.v)} (alvo ${R(a.alvo)}, ${a.desc}).`)}}
+  for(const a of S.alertas.filter(a=>a.ativo)){const [x,y]=await Promise.all([bc(a.moeda),bc(a.rec)]);if(!(x>0&&y>0))continue;
+    for(const h of hits([a],a.moeda,a.rec,x/y)){h.ativo=false;notify(`${h.moeda} chegou a ${nf(x/y,4)} ${h.rec} (alvo ${nf(h.alvo,4)}, ${h.desc}).`)}}
   save();renderAlertas();
 }
 
-/* ---------- comparar ---------- */
-function cmpControls(){
-  $('#cmpsel').innerHTML=ALL.map(c=>`<label><input type="checkbox" data-c="${c}" ${S.cmp.includes(c)?'checked':''}>${badge(c)}${c}</label>`).join('');
-  document.querySelectorAll('[data-c]').forEach(c=>c.onchange=()=>{S.cmp=[...document.querySelectorAll('[data-c]:checked')].map(x=>x.dataset.c);save();renderCmp()});
-}
-async function renderCmp(){
-  const V=parseFloat($('#cv').value)||1000,fee=parseFloat($('#cf').value)||0;if(S.cmp.length<2){$('#cmp').innerHTML='<p class="note">Marque duas ou mais moedas.</p>';return}
-  $('#cmp').textContent='Consultando…';
-  const rows=await Promise.all(S.cmp.map(async m=>{try{const r=await getSeries(m,'BRL',365),c=r.points.map(p=>p.c),k=c.length,x=last(c),m90=c.slice(-63).reduce((s,v)=>s+v,0)/Math.min(63,k),ok=!r.agg&&k>=100;
-    return{m,x,get:V*(1-fee/100)/x,d1:(x/c[k-2]-1)*100,d5:(x/c[Math.max(0,k-6)]-1)*100,d22:(x/c[Math.max(0,k-23)]-1)*100,cheap:ok?c.filter(v=>v>x).length/k*100:null,vs90:ok?(x/m90-1)*100:null,stale:r.stale}}catch{return{m,err:1}}}));
-  const best=rows.filter(r=>r.cheap!=null).sort((a,b)=>b.cheap-a.cheap)[0]?.m;
-  $('#cmp').innerHTML=`<table><tr><th>Moeda</th><th>Cotação (R$)</th><th>Recebe por ${R(V)}</th><th>Dia</th><th>5 pregões</th><th>~1 mês</th><th>Nos últimos 12 meses</th><th>vs média 90 dias</th></tr>${rows.map(r=>r.err?`<tr><td>${badge(r.m)}${r.m}</td><td colspan="7" class="note">Sem dados nas fontes</td></tr>`:`<tr><td>${badge(r.m)}${r.m}${r.m===best?' <b class="gain" style="padding:2px 6px;border-radius:10px">relativamente mais barata</b>':''}</td><td>${nf(r.x,4)}</td><td><b>${nf(r.get,4)} ${r.m}</b></td><td>${pc(r.d1)}</td><td>${pc(r.d5)}</td><td>${pc(r.d22)}</td><td>${r.cheap==null?'—':`${nf(r.cheap,0)}% dos dias foram mais caros`}</td><td>${pc(r.vs90)}</td></tr>`).join('')}</table>
-  <p class="note">Comparar o preço nominal não diz qual moeda comprar: o que ajuda é ver quanto cada uma entrega por real e se está barata ou cara em relação à própria história. É uma referência, não uma previsão. Custo de compra estimado: ${nf(fee,2)}% (exemplo).</p>`;
-}
-$('#cv').onchange=$('#cf').onchange=()=>{S.compra.fee=parseFloat($('#cf').value)||0;save();renderCmp()};
-
 /* ---------- letreiro, backup, início ---------- */
-async function ticker(){
-  const L=['USD','EUR','GBP','CHF','CAD','AUD','JPY'];await Promise.all(L.map(ref));
-  const w=Object.entries(S.hoje).map(([m,x])=>`<b>${m}</b> ${nf(x.v,4)}`).join(' · ');
+async function renderTick(){
+  const L=['USD','EUR','GBP','CHF','CAD','AUD','JPY'];await Promise.all(L.map(ref));const w=Object.entries(S.hoje).map(([m,x])=>`<b>${m}</b> ${nf(x.v,4)}`).join(' · ');
   $('#tick').innerHTML=`<span>Referência Banco Central (PTAX), R$ por unidade · ${new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})}</span>`+L.map(m=>{const v=refs[m]?.v;return`<span><b>${m==='JPY'?'JPY ×100':m}</b> ${v>0?nf(m==='JPY'?v*100:v,4):'—'}</span>`}).join('')+(w?`<span>Wise (digitadas): ${w}</span>`:'');
 }
-$('#bex').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'investimento-em-moedas-v1',exportadoEm:new Date().toISOString(),lots:S.lots,vendas:S.vendas,alertas:S.alertas,venda:S.venda,compra:S.compra},null,1)],{type:'application/json'}));a.download=`moedas-backup-${day()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)};
+$('#bex').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({app:'investimento-em-moedas-v2',exportadoEm:new Date().toISOString(),lots:S.lots,vendas:S.vendas,alertas:S.alertas,cfg:S.cfg,extra:S.extra},null,1)],{type:'application/json'}));a.download=`moedas-backup-${day()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)};
 $('#bim').onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>5e6)return alert('Arquivo grande demais para um backup.');const r=parseBackup(await f.text());if(r.erro)return alert(r.erro);
-  if(!confirm(`Substituir os dados atuais por ${r.dados.lots.length} compras, ${r.dados.vendas.length} vendas e ${r.dados.alertas.length} avisos do arquivo?`))return;Object.assign(S,r.dados);save();renderAll();renderAlertas()};
+  if(!confirm(`Substituir os dados atuais por ${r.dados.lots.length} compras, ${r.dados.vendas.length} vendas e ${r.dados.alertas.length} avisos do arquivo?`))return;Object.assign(S,r.dados,{cfg:{...S.cfg,...r.dados.cfg}});save();anaFields();chips();renderAll();renderAlertas();renderAnalise()};
 $('#theme').onclick=()=>{S.theme=S.theme==='dark'?'light':'dark';theme();save()};
-const renderAll=async()=>{await renderCarteira();await renderVenda()};
+const renderAll=()=>{renderLotes();return renderVenda()};
 (async()=>{
-  const s=await kvGet('v1');if(s)S={...S,...s};theme();
-  F.m.innerHTML=opt(ALL,'USD');F.d.value=day();$('#cf').value=S.compra.fee;cmpControls();
+  const s=await kvGet('v2');if(s)S={...S,...s,cfg:{...S.cfg,...s.cfg}};theme();$('#cd').value=day();
+  fsel($('#f-buy'),()=>st.buy,v=>{st.buy=v;onPair()});fsel($('#f-pay'),()=>st.pay,v=>{st.pay=v;onPair()});
+  fsel($('#f-apay'),()=>S.apay,v=>{S.apay=v;anaDefaults();anaFields();chips();renderAnalise()});
+  drawSell=fsel($('#f-sell'),()=>vs.sell,v=>{vs.sell=v;onSellPair()},()=>POS.map(p=>p.moeda));fsel($('#f-rec'),()=>vs.rec,v=>{vs.rec=v;onSellPair()});
   if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('service-worker.js').catch(()=>{});
-  fillRate();renderAll();renderAlertas();renderCmp();ticker().then(()=>{renderAll()});checkAlertas();
-  setInterval(()=>{ticker();checkAlertas()},3e5);
+  onPair();anaFields();chips();renderAll();renderAlertas();renderAnalise();renderTick();checkAlertas();
+  setInterval(()=>{renderTick();checkAlertas()},3e5);
 })();

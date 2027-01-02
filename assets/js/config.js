@@ -1,4 +1,4 @@
-export const CURRENCIES={BRL:'Real brasileiro',USD:'Dólar americano',EUR:'Euro',GBP:'Libra esterlina',CHF:'Franco suíço',JPY:'Iene japonês',CAD:'Dólar canadense',AUD:'Dólar australiano',ARS:'Peso argentino',MXN:'Peso mexicano',CNY:'Yuan chinês'};
-export const SYM={BRL:'R$',USD:'$',EUR:'€',GBP:'£',CHF:'Fr',JPY:'¥',CAD:'C$',AUD:'A$',ARS:'$',MXN:'$',CNY:'¥'};
-const COL={BRL:'#1f8a4c',USD:'#4a7c59',EUR:'#2b4fa3',GBP:'#7a2a5e',CHF:'#c0392b',JPY:'#a8324a',CAD:'#b5442f',AUD:'#1d5fa8',ARS:'#3a8fc4',MXN:'#8a6d2f',CNY:'#c4452d'};
-export const badge=c=>`<span class="bd" style="background:${COL[c]||'#556'}" title="${CURRENCIES[c]||c}">${SYM[c]||c}</span>`;
+export const CURRENCIES={BRL:'Real brasileiro',EUR:'Euro',GBP:'Libra esterlina',USD:'Dólar americano',CHF:'Franco suíço',JPY:'Iene japonês',CAD:'Dólar canadense',AUD:'Dólar australiano',ARS:'Peso argentino',MXN:'Peso mexicano',CNY:'Yuan chinês',NZD:'Dólar neozelandês',CLP:'Peso chileno',UYU:'Peso uruguaio',COP:'Peso colombiano',SEK:'Coroa sueca',NOK:'Coroa norueguesa',DKK:'Coroa dinamarquesa',INR:'Rupia indiana',KRW:'Won sul-coreano',ZAR:'Rand sul-africano',TRY:'Lira turca'};
+export const CC={BRL:'br',EUR:'eu',GBP:'gb',USD:'us',CHF:'ch',JPY:'jp',CAD:'ca',AUD:'au',ARS:'ar',MXN:'mx',CNY:'cn',NZD:'nz',CLP:'cl',UYU:'uy',COP:'co',SEK:'se',NOK:'no',DKK:'dk',INR:'in',KRW:'kr',ZAR:'za',TRY:'tr'};
+// Minibandeira (SVG do flagcdn.com); se não carregar, some e fica só a sigla.
+export const fl=c=>CC[c]?`<img class="fl" src="https://flagcdn.com/${CC[c]}.svg" width="22" height="15" alt="" onerror="this.remove()">`:'';
