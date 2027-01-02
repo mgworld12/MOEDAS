@@ -31,3 +31,11 @@ export function parseBackup(t){
     vendas:V.map(v=>({id:v.id,date:v.date,moeda:v.moeda,rec:v.rec,cambio:v.cambio,qtd:v.qtd,taxa:z(v.taxa)?v.taxa:0,iof:z(v.iof)?v.iof:0,liquido:z(v.liquido)?v.liquido:0,brl:v.brl})),
     alertas:A.map(a=>({id:a.id,moeda:a.moeda,rec:a.rec,alvo:a.alvo,desc:cl(a.desc),ativo:!!a.ativo})),cfg,extra:(Array.isArray(d.extra)?d.extra:[]).filter(x=>C.test(x))}};
 }
+
+// Posição do preço atual na faixa dos últimos 12 meses: 0 = mínima, 1 = máxima.
+export const rangePos=c=>{const mn=Math.min(...c),mx=Math.max(...c);return mx>mn?(c[c.length-1]-mn)/(mx-mn):null};
+// Melhor para comprar: a mais perto da mínima (só se estiver na faixa baixa). Melhor para vender: a mais perto da máxima entre as que o usuário possui (só se estiver na faixa alta).
+export function pickBest(rows,lowMax=.4,highMin=.6){
+  const ok=rows.filter(r=>r.pos!=null),b=[...ok].sort((a,z)=>a.pos-z.pos)[0],s=ok.filter(r=>r.held).sort((a,z)=>z.pos-a.pos)[0];
+  return{buy:b&&b.pos<=lowMax?b.m:null,sell:s&&s.pos>=highMin?s.m:null};
+}

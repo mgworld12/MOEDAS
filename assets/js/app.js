@@ -1,11 +1,11 @@
 import {CURRENCIES,fl} from './config.js';
 import {kvGet,kvSet} from './storage.js';
 import {getSeries} from './sources.js';
-import {cost,qtyFromTotal,sale,saleRateFor,iofDefault,ratio,breakEven,winRate,positions,hits,parseBackup} from './core.js';
+import {cost,qtyFromTotal,sale,saleRateFor,iofDefault,ratio,breakEven,rangePos,pickBest,positions,hits,parseBackup} from './core.js';
 const $=(s,r=document)=>r.querySelector(s),last=a=>a[a.length-1],num=s=>{const x=parseFloat($(s).value);return Number.isFinite(x)?x:NaN};
 const nf=(n,d=2)=>Number.isFinite(n)?n.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d}):'—';
 const R=n=>'R$ '+nf(n,2),pc=n=>Number.isFinite(n)?(n>0?'+':'')+nf(n,2)+'%':'—',day=()=>new Date().toISOString().slice(0,10),dt=d=>d.split('-').reverse().join('/');
-let S={lots:[],vendas:[],hoje:{},alertas:[],extra:[],cmp:['USD','EUR','GBP'],apay:'BRL',theme:'dark',cfg:{iofCompra:3.5,iofVenda:.38,aTaxa:.8,aIof:3.5,aVTaxa:.6,aVIof:.38}};
+let S={lots:[],vendas:[],hoje:{},alertas:[],extra:[],cmp:['USD','EUR','GBP'],apay:'BRL',recebe:1000,theme:'dark',cfg:{iofCompra:3.5,iofVenda:.38,aTaxa:.8,aIof:3.5,aVTaxa:.6,aVIof:.38}};
 const save=()=>kvSet('v2',S),refs={};
 async function ref(m){if(refs[m]&&Date.now()-refs[m].at<3e5)return refs[m];try{const r=await getSeries(m,'BRL',10),p=last(r.points);return refs[m]={v:p.c,t:p.t,at:Date.now()}}catch{return refs[m]={v:null,at:Date.now()}}}
 const bc=async m=>m==='BRL'?1:(await ref(m)).v,toBRL=async m=>m==='BRL'?1:(S.hoje[m]?.v??(await ref(m)).v);
@@ -79,19 +79,25 @@ async function priceSeries(m,pay){
   if(m==='BRL')return{pts:pp.map(p=>({t:p.t,c:1/p.c})),agg:P.agg};
   const r=await g(m);return{pts:ratio(r.points.map(p=>({t:p.t,c:p.c})),pp),agg:r.agg||P.agg};
 }
+let ANA=null;
+function paintRecebe(){const V=parseFloat($('#rv')?.value);document.querySelectorAll('[data-get]').forEach(td=>{td.innerHTML=V>0&&ANA?`<b>${nf(V/(1+ANA.cost/100)/+td.dataset.x,4)}</b> <small>${td.dataset.get}</small>`:'—'})}
 async function renderAnalise(){
-  const V=num('#av')||1000,tp=num('#at')||0,ip=num('#ai')||0,sp=num('#as')||0,sip=num('#aj')||0,pay=S.apay,box=$('#cmp'),list=S.cmp.filter(c=>c!==pay);
+  const tp=num('#at')||0,ip=num('#ai')||0,sp=num('#as')||0,sip=num('#aj')||0,pay=S.apay,box=$('#cmp'),list=S.cmp.filter(c=>c!==pay);
   Object.assign(S.cfg,{aTaxa:tp,aIof:ip,aVTaxa:sp,aVIof:sip});save();
   if(list.length<2){box.innerHTML='<p class="note">Marque duas ou mais moedas para comparar.</p>';return}
-  box.textContent='Consultando…';const be=breakEven(tp,ip,sp,sip);
-  const rows=await Promise.all(list.map(async m=>{try{const {pts,agg}=await priceSeries(m,pay),c=pts.map(p=>p.c),k=c.length;if(k<30)throw 0;const x=last(c),ok=!agg&&k>=100;
-    return{m,x,get:V/(1+(tp+ip)/100)/x,d1:(x/c[k-2]-1)*100,d22:(x/c[Math.max(0,k-23)]-1)*100,cheap:ok?c.filter(v=>v>x).length/k*100:null,win:ok?winRate(c,22,be):null}}catch{return{m,err:1}}}));
-  const best=rows.filter(r=>r.win!=null).sort((a,b)=>b.win-a.win||b.cheap-a.cheap)[0]?.m;
+  box.textContent='Consultando…';const be=breakEven(tp,ip,sp,sip),held=new Map(positions(S.lots,S.vendas).filter(p=>p.units>1e-9).map(p=>[p.moeda,p]));
+  const rows=await Promise.all(list.map(async m=>{try{const {pts,agg}=await priceSeries(m,pay),c=pts.map(p=>p.c),k=c.length;if(k<30)throw 0;const x=last(c),h=held.get(m),tb=h?await toBRL(m):null;
+    return{m,x,held:!!h,h,d1:(x/c[k-2]-1)*100,d22:(x/c[Math.max(0,k-23)]-1)*100,ano:(x/c[0]-1)*100,pos:!agg&&k>=100?rangePos(c):null,pl:h&&tb>0?(tb/h.avg-1)*100:null}}catch{return{m,err:1}}}));
+  const {buy:B,sell:Sl}=pickBest(rows.filter(r=>!r.err)),ff=c=>c?`${fl(c)}<b>${c}</b>`:null;ANA={cost:tp+ip};
+  const tip=r=>[r.m===B?'Melhor para comprar':r.m===Sl?'Melhor para vender':'',r.pos==null?'Sem histórico diário suficiente para a faixa de 12 meses':`Posição na faixa de 12 meses: ${nf(r.pos*100,0)}% (0% = mínima, 100% = máxima)`,r.h?`Você tem ${nf(r.h.units,4)} ${r.m} (custo médio ${R(r.h.avg)})${r.pl!=null?`; resultado ${pc(r.pl)} sobre o custo, antes dos custos de venda`:''}`:''].filter(Boolean).join('\n');
   box.innerHTML=`<p>Custo de compra ${nf(tp+ip,2)}% + custo de venda ${nf(sp+sip,2)}%: a cotação precisa subir cerca de <b>${nf(be,2)}%</b> para empatar na ida e na volta.</p>
-  <table><tr><th>Moeda</th><th>Câmbio (${pay})</th><th>Recebe por ${nf(V)} ${pay}</th><th>Dia</th><th>~1 mês</th><th>Últimos 12 meses</th><th>Janelas de 1 mês acima do custo</th></tr>${rows.map(r=>r.err?`<tr><td>${fl(r.m)}<b>${r.m}</b></td><td colspan="6" class="note">Sem dados nas fontes para este par</td></tr>`:`<tr><td>${fl(r.m)}<b>${r.m}</b>${r.m===best?' <b class="gain" style="padding:2px 8px;border-radius:10px">melhor no histórico</b>':''}</td><td>${nf(r.x,4)}</td><td><b>${nf(r.get,4)} ${r.m}</b></td><td>${pc(r.d1)}</td><td>${pc(r.d22)}</td><td>${r.cheap==null?'—':`${nf(r.cheap,0)}% dos dias foram mais caros`}</td><td>${r.win==null?'—':`${nf(r.win*100,0)}%`}</td></tr>`).join('')}</table>
-  <p class="note">A última coluna mostra em quantas janelas de ~1 mês dos últimos 12 meses a moeda subiu mais que o custo total de ida e volta. É uma leitura do passado, não uma previsão, e não considera spread do câmbio. Comparar o preço nominal entre moedas não diz qual vale mais a pena.</p>`;
+  <table class="ana"><thead><tr><th class="l">Moeda</th><th>Câmbio (${pay})</th><th class="rp">Recebe por <input id="rv" class="rv" type="number" min="0" step="any" list="rvo" value="${S.recebe}" aria-label="Valor a converter"> <span>${pay}</span><datalist id="rvo"><option value="1"><option value="10"><option value="100"><option value="1000"></datalist></th><th>Dia</th><th>~1 mês</th><th>Ano</th></tr></thead><tbody>${rows.map(r=>r.err?`<tr><td class="l" data-l="Moeda">${fl(r.m)}<b>${r.m}</b></td><td colspan="5" class="note">Sem dados nas fontes para este par</td></tr>`:`<tr><td class="l" data-l="Moeda"><span class="fb ${r.m===B?'buy':r.m===Sl?'sell':''}" tabindex="0" data-tip="${tip(r)}" aria-label="${r.m}. ${tip(r).replace(/\n/g,'. ')}">${ff(r.m)}</span></td><td data-l="Câmbio (${pay})">${nf(r.x,4)}</td><td data-l="Recebe" data-get="${r.m}" data-x="${r.x}"></td><td data-l="Dia">${pc(r.d1)}</td><td data-l="~1 mês">${pc(r.d22)}</td><td data-l="Ano">${pc(r.ano)}</td></tr>`).join('')}</tbody></table>
+  <p class="sum"><b>Melhor para comprar:</b> ${ff(B)||'nenhuma moeda em região favorável hoje'} &nbsp;·&nbsp; <b>Melhor para vender:</b> ${ff(Sl)||(held.size?'nenhuma das suas moedas em região favorável hoje':'você ainda não tem moedas na carteira')}</p>
+  <p class="note">Critério: posição da cotação na faixa dos últimos 12 meses. Comprar fica indicado perto da mínima (até 40% da faixa); vender, perto da máxima (a partir de 60%), só entre as moedas marcadas que você possui. “Ano” é a variação nos últimos 12 meses. É uma leitura do passado, não uma previsão: uma moeda perto da mínima pode continuar caindo. Taxa e IOF são os mesmos para todas as moedas.</p>`;
+  const rv=$('#rv');rv.oninput=()=>{const v=parseFloat(rv.value);if(v>0){S.recebe=v;save()}paintRecebe()};
+  rv.onfocus=()=>{rv.dataset.prev=rv.value;rv.value=''};rv.onblur=()=>{if(!rv.value){rv.value=rv.dataset.prev;paintRecebe()}};paintRecebe();
 }
-['#av','#at','#ai','#as','#aj'].forEach(i=>$(i).onchange=renderAnalise);
+['#at','#ai','#as','#aj'].forEach(i=>$(i).onchange=renderAnalise);
 
 /* ---------- Venda ---------- */
 let POS=[];const vs={sell:null,rec:'BRL'};let vManC=false,vIofMan=false,drawSell=()=>{};
